@@ -5,6 +5,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.util.Base64
 import android.util.Log
+import com.example.auth.isFirebaseConfigured
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -119,11 +120,18 @@ class FacuAiService(private val context: Context) {
         )
     }
 
+    private fun ensureFirebaseReady() {
+        if (!isFirebaseConfigured(context)) {
+            throw IllegalStateException("FacuIA requiere configuración de Firebase en esta compilación.")
+        }
+    }
+
     fun streamChatReply(
         history: List<Pair<String, String>>,
         userMessage: String,
         tier: ChatModelTier = ChatModelTier.GENERAL
     ): Flow<String> = flow {
+        ensureFirebaseReady()
         val model = when (tier) {
             ChatModelTier.GENERAL -> generalModel
             ChatModelTier.FAST -> fastModel
@@ -152,6 +160,7 @@ class FacuAiService(private val context: Context) {
         originalPhrase: String,
         tone: PhraseTone
     ): String {
+        ensureFirebaseReady()
         val prompt = "${tone.instruction}\n\nDevuelve únicamente la frase reescrita, sin comillas ni explicaciones.\n\nMensaje original:\n$originalPhrase"
         return withTimeout(45_000L) {
             val response = fastModel.generateContent(prompt)
@@ -165,6 +174,7 @@ class FacuAiService(private val context: Context) {
         mimeType: String,
         rawBytes: ByteArray
     ): String {
+        ensureFirebaseReady()
         return withTimeout(60_000L) {
             val response = if (mimeType.startsWith("text/") || mimeType == "application/json") {
                 val preview = String(rawBytes.take(30_000).toByteArray(), Charsets.UTF_8)
@@ -185,6 +195,7 @@ class FacuAiService(private val context: Context) {
     }
 
     suspend fun transcribeAudio(audioBytes: ByteArray, mimeType: String = "audio/mp4"): Pair<String, String> {
+        ensureFirebaseReady()
         val primaryModelName = "gemini-3.5-transcribe"
         val fallbackModelName = ChatModelTier.GENERAL.modelId
         val promptContent = content {
@@ -217,6 +228,7 @@ class FacuAiService(private val context: Context) {
         sourceBitmap: Bitmap? = null,
         aspectRatio: AspectRatio = AspectRatio.SQUARE_1x1
     ): Bitmap {
+        ensureFirebaseReady()
         val config = generationConfig {
             responseModalities = listOf(ResponseModality.IMAGE)
             imageConfig = ImageConfig.builder()
@@ -254,6 +266,7 @@ class FacuAiService(private val context: Context) {
         motionPrompt: String,
         aspectRatioLabel: String
     ): GeneratedVideoResult {
+        ensureFirebaseReady()
         val modelName = "gemini-omni-1.2-flash"
         val videoModel = Firebase.ai.generativeModel(modelName = modelName)
         return withTimeout(60_000L) {
@@ -302,6 +315,7 @@ class FacuAiService(private val context: Context) {
         musicPrompt: String,
         fullLength: Boolean
     ): GeneratedAudioResult {
+        ensureFirebaseReady()
         val modelName = if (fullLength) "lyria-3-pro-preview" else "lyria-3-clip-preview"
         val musicModel = Firebase.ai.generativeModel(modelName = modelName)
         return withTimeout(60_000L) {
@@ -344,6 +358,7 @@ class FacuAiService(private val context: Context) {
     }
 
     suspend fun generateAutonomousAiShort(customPrompt: String? = null): GeneratedAiShortResult {
+        ensureFirebaseReady()
         val conceptJson = withTimeout(45_000L) {
             val seedHint = customPrompt?.trim()?.takeIf { it.isNotBlank() }
             val promptInstruction = if (seedHint != null) {

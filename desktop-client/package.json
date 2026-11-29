@@ -35,8 +35,9 @@
       "index.html",
       "renderer.js",
       "styles.css",
+      "assets/**/*",
       "build/icon.png",
-      "build/icons/512x512.png"
+      "build/icons/**/*"
     ],
     "icon": "build/icon.png",
     "win": {

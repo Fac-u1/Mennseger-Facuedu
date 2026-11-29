@@ -72,8 +72,10 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.FacuAiService
 import com.example.auth.attemptAutoSignIn
-import com.example.auth.authStateFlow
 import com.example.auth.onGoogleSignInClicked
+import com.example.auth.safeAuthStateFlow
+import com.example.auth.safeCredentialManagerOrNull
+import com.example.auth.safeFirebaseAuthOrNull
 import com.example.auth.signOut
 import com.example.crypto.CryptoManager
 import com.example.data.model.BundledPromoAds
@@ -99,8 +101,6 @@ import com.example.ui.viewmodel.AiStudioViewModel
 import com.example.ui.viewmodel.MessengerViewModel
 import com.example.ui.viewmodel.ReelsViewModel
 import com.example.ui.viewmodel.UiState
-import com.google.firebase.Firebase
-import com.google.firebase.auth.auth
 import com.google.firebase.firestore.FirebaseFirestore
 
 private enum class MainTab(val label: String) {
@@ -118,11 +118,11 @@ class MainActivity : ComponentActivity() {
         enableEdgeToEdge()
 
         // Configure Firebase App Check with launch intent before rendering UI or creating ViewModels
-        configureAppCheck(this, intent)
+        runCatching { configureAppCheck(this, intent) }
 
         // Wipe any leftover temporary guest artifacts on fresh cold launch
         if (savedInstanceState == null && GuestSessionController.activeSession.value == null) {
-            GuestSessionController.wipeDiskArtifacts(this)
+            runCatching { GuestSessionController.wipeDiskArtifacts(this) }
         }
 
         setContent {
@@ -135,7 +135,7 @@ class MainActivity : ComponentActivity() {
                     color = MaterialTheme.colorScheme.background
                 ) {
                     val pendingInvite = remember(intent?.data) {
-                        SocialShareHelper.parseE2eeInviteUri(intent?.data)
+                        runCatching { SocialShareHelper.parseE2eeInviteUri(intent?.data) }.getOrNull()
                     }
                     AppNavigation(
                         isDarkTheme = isDarkTheme,
@@ -150,7 +150,7 @@ class MainActivity : ComponentActivity() {
 
     override fun onDestroy() {
         if (!isChangingConfigurations) {
-            GuestSessionController.endAndWipeGuestSession(applicationContext)
+            runCatching { GuestSessionController.endAndWipeGuestSession(applicationContext) }
         }
         super.onDestroy()
     }
@@ -165,13 +165,14 @@ private fun AppNavigation(
 ) {
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
-    val credentialManager = remember { CredentialManager.create(context) }
-    val currentUser by Firebase.auth.authStateFlow()
-        .collectAsStateWithLifecycle(initialValue = Firebase.auth.currentUser)
+    val credentialManager = remember { safeCredentialManagerOrNull(context) }
+    val firebaseAuth = remember { safeFirebaseAuthOrNull(context) }
+    val currentUser by remember(firebaseAuth) { safeAuthStateFlow(context) }
+        .collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
     val guestSession by GuestSessionController.activeSession.collectAsStateWithLifecycle()
 
-    LaunchedEffect(Unit) {
-        if (Firebase.auth.currentUser == null && GuestSessionController.activeSession.value == null) {
+    LaunchedEffect(firebaseAuth, credentialManager) {
+        if (firebaseAuth != null && firebaseAuth.currentUser == null && GuestSessionController.activeSession.value == null) {
             attemptAutoSignIn(
                 context = context,
                 credentialManager = credentialManager,
