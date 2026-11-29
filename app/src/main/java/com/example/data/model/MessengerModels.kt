@@ -3,6 +3,7 @@ package com.example.data.model
 import androidx.annotation.Keep
 import com.google.firebase.Timestamp
 import com.google.firebase.firestore.DocumentId
+import com.google.firebase.firestore.Exclude
 import com.google.firebase.firestore.IgnoreExtraProperties
 import com.google.firebase.firestore.ServerTimestamp
 
@@ -168,12 +169,69 @@ data class SponsoredAd(
     val durationHours: Int = 24,
     val priceCents: Int = 0,
     val billingStatus: String = "free_active",
+    val mediaUri: String = "",
     val previewImageBase64: String = "",
     val expiresAtMillis: Long = 0L,
     val impressions: Long = 0L,
-    @ServerTimestamp val createdAt: Timestamp? = null
+    @ServerTimestamp val createdAt: Timestamp? = null,
+    @get:Exclude val localVideoResName: String = "",
+    @get:Exclude val internalTargetRoute: String = ""
 )
 
 fun SponsoredAd.isCampaignLive(nowMillis: Long = System.currentTimeMillis()): Boolean {
     return billingStatus == "free_active" && (expiresAtMillis == 0L || expiresAtMillis > nowMillis)
+}
+
+object BundledPromoAds {
+    const val ROUTE_CHATS = "chats"
+    const val ROUTE_FACU_IA = "facu_ia"
+    const val ROUTE_SECURITY = "security"
+
+    val officialVideoAds: List<SponsoredAd> = listOf(
+        SponsoredAd(
+            id = "bundled_ad_a1_tus_mensajes",
+            ownerId = "facuedu_official",
+            advertiserName = "Facuedu.uy Mennseger",
+            headline = "¿Quién lee tus chats? Solo ustedes dos",
+            bodyText = "Tus mensajes viajan cifrados de extremo a extremo (ECDH P-256 + AES-256-GCM) con verificación Safety Number. Android y Windows · Hecho en Uruguay.",
+            ctaLabel = "Ver Seguridad E2EE",
+            durationTier = AdDurationTier.HOURS_24.wireId,
+            durationHours = 24,
+            priceCents = 0,
+            billingStatus = "free_active",
+            expiresAtMillis = 0L,
+            localVideoResName = "ad_a1_tus_mensajes",
+            internalTargetRoute = ROUTE_SECURITY
+        ),
+        SponsoredAd(
+            id = "bundled_ad_a2_todo_en_una_app",
+            ownerId = "facuedu_official",
+            advertiserName = "Facuedu.uy Mennseger",
+            headline = "Todo en una sola app · Hecho en Uruguay",
+            bodyText = "Chat cifrado, videollamadas en vivo, documentos verificados con SHA-256, asistente FacuIA, fotos, video y música con IA.",
+            ctaLabel = "Explorar Chats",
+            durationTier = AdDurationTier.HOURS_24.wireId,
+            durationHours = 24,
+            priceCents = 0,
+            billingStatus = "free_active",
+            expiresAtMillis = 0L,
+            localVideoResName = "ad_a2_todo_en_una_app",
+            internalTargetRoute = ROUTE_CHATS
+        ),
+        SponsoredAd(
+            id = "bundled_ad_t1_cambiador_frases",
+            ownerId = "facuedu_official",
+            advertiserName = "Facuedu.uy · FacuIA",
+            headline = "Decilo con el tono justo · Cambiador de frases",
+            bodyText = "Elegante, divertido o dramático: FacuIA reescribe tu mensaje al instante con el tono que querés.",
+            ctaLabel = "Probar FacuIA",
+            durationTier = AdDurationTier.HOURS_24.wireId,
+            durationHours = 24,
+            priceCents = 0,
+            billingStatus = "free_active",
+            expiresAtMillis = 0L,
+            localVideoResName = "ad_t1_cambiador_frases",
+            internalTargetRoute = ROUTE_FACU_IA
+        )
+    )
 }

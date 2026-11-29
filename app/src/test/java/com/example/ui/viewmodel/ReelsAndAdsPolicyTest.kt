@@ -1,6 +1,7 @@
 package com.example.ui.viewmodel
 
 import com.example.data.model.AdDurationTier
+import com.example.data.model.BundledPromoAds
 import com.example.data.model.ShortReel
 import com.example.data.model.SponsoredAd
 import com.example.data.model.isCampaignLive
@@ -42,7 +43,8 @@ class ReelsAndAdsPolicyTest {
             bodyText = "Visible ya mismo",
             ctaLabel = "Ver",
             targetUrl = "https://facuedu.uy",
-            tier = AdDurationTier.HOURS_24
+            tier = AdDurationTier.HOURS_24,
+            mediaUri = "file:///tmp/promo_24h.mp4"
         ).getOrThrow()
 
         repo.createSponsoredAd(
@@ -51,7 +53,8 @@ class ReelsAndAdsPolicyTest {
             bodyText = "Plan pago",
             ctaLabel = "Ver",
             targetUrl = "",
-            tier = AdDurationTier.MONTH_1
+            tier = AdDurationTier.MONTH_1,
+            mediaUri = "file:///tmp/promo_1m.mp4"
         ).getOrThrow()
 
         val activeAds = repo.observeActiveFeedAds().first()
@@ -109,5 +112,42 @@ class ReelsAndAdsPolicyTest {
         assertTrue(merged[2] is ReelsFeedEntry.AdItem)
         assertEquals("ad1", (merged[2] as ReelsFeedEntry.AdItem).ad.id)
         assertTrue(merged[3] is ReelsFeedEntry.ReelItem)
+    }
+
+    @Test
+    fun bundledOfficialVideoAdsContainThreeLivePromoVideosIncludedInFeed() {
+        val bundled = BundledPromoAds.officialVideoAds
+        assertEquals(3, bundled.size)
+        assertEquals(
+            listOf(
+                "ad_a1_tus_mensajes",
+                "ad_a2_todo_en_una_app",
+                "ad_t1_cambiador_frases"
+            ),
+            bundled.map { it.localVideoResName }
+        )
+        assertTrue(bundled.all { it.isCampaignLive() })
+
+        val emptyReelsFeed = ReelsViewModel.mergeReelsAndAds(emptyList(), bundled)
+        assertEquals(3, emptyReelsFeed.size)
+        assertTrue(emptyReelsFeed.all { it is ReelsFeedEntry.AdItem })
+    }
+
+    @Test
+    fun creatingSponsoredAdWithoutVideoFailsValidation() = runTest {
+        val repo = EphemeralGuestRepository(guestUid = "guest_test_no_video")
+
+        val result = repo.createSponsoredAd(
+            advertiserName = "Sin Video",
+            headline = "Anuncio incompleto",
+            bodyText = "No tiene video adjunto",
+            ctaLabel = "Ver más",
+            targetUrl = "",
+            tier = AdDurationTier.HOURS_24,
+            mediaUri = ""
+        )
+
+        assertTrue("Creating an ad without a video must fail", result.isFailure)
+        assertTrue(repo.observeMyAds("guest_test_no_video").first().isEmpty())
     }
 }

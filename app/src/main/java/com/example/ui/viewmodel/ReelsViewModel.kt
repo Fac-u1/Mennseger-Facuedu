@@ -14,6 +14,7 @@ import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.ai.FacuAiService
 import com.example.data.model.AdDurationTier
+import com.example.data.model.BundledPromoAds
 import com.example.data.model.ShortReel
 import com.example.data.model.SponsoredAd
 import com.example.data.model.isCampaignLive
@@ -72,6 +73,12 @@ class ReelsViewModel(
     private val _likedReelIds = MutableStateFlow<Set<String>>(emptySet())
     val likedReelIds: StateFlow<Set<String>> = _likedReelIds.asStateFlow()
 
+    private val _disabledBundledAdIds = MutableStateFlow<Set<String>>(emptySet())
+    val disabledBundledAdIds: StateFlow<Set<String>> = _disabledBundledAdIds.asStateFlow()
+
+    private val _bundledAdImpressions = MutableStateFlow<Map<String, Long>>(emptyMap())
+    val bundledAdImpressions: StateFlow<Map<String, Long>> = _bundledAdImpressions.asStateFlow()
+
     private val recordedImpressions = mutableSetOf<String>()
     private var lastAutoSpawnMillis = 0L
 
@@ -105,13 +112,17 @@ class ReelsViewModel(
 
     val feedState: StateFlow<UiState<List<ReelsFeedEntry>>> = combine(
         reelsFlow,
-        activeAdsFlow
-    ) { reelsUi, ads ->
+        activeAdsFlow,
+        _disabledBundledAdIds
+    ) { reelsUi, userAds, disabledBundled ->
         when (reelsUi) {
             is UiState.Loading -> UiState.Loading
             is UiState.Error -> UiState.Error(reelsUi.message)
             is UiState.Success -> {
-                val merged = mergeReelsAndAds(reelsUi.data, ads)
+                val activeBundledAds = BundledPromoAds.officialVideoAds.filterNot {
+                    disabledBundled.contains(it.id)
+                }
+                val merged = mergeReelsAndAds(reelsUi.data, userAds + activeBundledAds)
                 UiState.Success(merged)
             }
         }
@@ -236,8 +247,22 @@ class ReelsViewModel(
         }
     }
 
+    fun toggleBundledAdEnabled(adId: String) {
+        _disabledBundledAdIds.value = if (_disabledBundledAdIds.value.contains(adId)) {
+            _disabledBundledAdIds.value - adId
+        } else {
+            _disabledBundledAdIds.value + adId
+        }
+    }
+
     fun onAdViewed(ad: SponsoredAd) {
         if (ad.id.isBlank() || !recordedImpressions.add(ad.id)) return
+        if (ad.localVideoResName.isNotBlank() || ad.id.startsWith("bundled_")) {
+            _bundledAdImpressions.value = _bundledAdImpressions.value + (
+                ad.id to ((_bundledAdImpressions.value[ad.id] ?: 0L) + 1L)
+            )
+            return
+        }
         viewModelScope.launch {
             repository.recordAdImpression(ad.id)
         }
@@ -250,15 +275,27 @@ class ReelsViewModel(
         ctaLabel: String,
         targetUrl: String,
         tier: AdDurationTier,
-        imageUri: Uri?
+        imageUri: Uri?,
+        videoUri: Uri? = null
     ) {
+        if (videoUri == null) {
+            _statusBanner.value = "Debés seleccionar un video obligatorio para crear el anuncio."
+            return
+        }
         viewModelScope.launch {
+            val (mediaUri, videoFrameBase64) = withContext(Dispatchers.IO) {
+                copyVideoAndExtractFrame(appContext, videoUri)
+            }
+            if (mediaUri.isBlank()) {
+                _statusBanner.value = "No se pudo leer el video seleccionado. Elegí otro video válido."
+                return@launch
+            }
             val previewBase64 = if (imageUri != null) {
                 withContext(Dispatchers.IO) {
                     decodeAndCompressImage(appContext, imageUri)
                 }
             } else {
-                ""
+                videoFrameBase64
             }
             repository.createSponsoredAd(
                 advertiserName = advertiserName.ifBlank { currentUserName },
@@ -267,6 +304,7 @@ class ReelsViewModel(
                 ctaLabel = ctaLabel.ifBlank { "Ver más" },
                 targetUrl = targetUrl,
                 tier = tier,
+                mediaUri = mediaUri,
                 previewImageBase64 = previewBase64
             ).onSuccess {
                 _statusBanner.value = if (tier.isFree) {
@@ -324,8 +362,13 @@ class ReelsViewModel(
                 result.add(ReelsFeedEntry.ReelItem(reel))
                 val shouldInsertAd = ((index + 1) % 2 == 0) || (reels.size == 1 && index == 0)
                 if (shouldInsertAd && adIdx < liveAds.size) {
-                    result.add(ReelsFeedEntry.AdItem(liveAds[adIdx % liveAds.size]))
+                    result.add(ReelsFeedEntry.AdItem(liveAds[adIdx]))
                     adIdx++
+                }
+            }
+            if (adIdx < liveAds.size) {
+                liveAds.drop(adIdx).forEach { remainingAd ->
+                    result.add(ReelsFeedEntry.AdItem(remainingAd))
                 }
             }
             return result

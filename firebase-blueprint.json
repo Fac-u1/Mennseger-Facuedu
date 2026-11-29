@@ -159,12 +159,13 @@
         "durationHours": { "type": "integer", "description": "Campaign duration in hours." },
         "priceCents": { "type": "integer", "description": "Plan price in USD cents (0 for 24h free)." },
         "billingStatus": { "type": "string", "enum": ["free_active", "pending_payment", "paused", "expired"], "description": "Campaign billing and active state." },
+        "mediaUri": { "type": "string", "description": "Mandatory video URI for video ads." },
         "previewImageBase64": { "type": "string", "description": "Optional ad creative image in Base64." },
         "expiresAtMillis": { "type": "integer", "description": "UTC epoch ms when 24h free ad expires (0 if pending payment)." },
         "impressions": { "type": "integer", "description": "Total feed impressions." },
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." }
       },
-      "required": ["ownerId", "advertiserName", "headline", "bodyText", "ctaLabel", "durationTier", "durationHours", "priceCents", "billingStatus", "expiresAtMillis", "impressions", "createdAt"]
+      "required": ["ownerId", "advertiserName", "headline", "bodyText", "ctaLabel", "durationTier", "durationHours", "priceCents", "billingStatus", "mediaUri", "expiresAtMillis", "impressions", "createdAt"]
     }
   },
   "firestore": {

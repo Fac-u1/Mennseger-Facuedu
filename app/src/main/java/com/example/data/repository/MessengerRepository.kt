@@ -536,9 +536,12 @@ class MessengerRepository(
         ctaLabel: String,
         targetUrl: String,
         tier: AdDurationTier,
+        mediaUri: String,
         previewImageBase64: String
     ): Result<String> = runCatching {
         val uid = requireUserId()
+        val safeMediaUri = mediaUri.trim()
+        require(safeMediaUri.isNotBlank()) { "El anuncio debe incluir un video obligatorio." }
         val adId = UUID.randomUUID().toString()
         val isFree24h = tier == AdDurationTier.HOURS_24
         val billingStatus = if (isFree24h) "free_active" else "pending_payment"
@@ -558,6 +561,7 @@ class MessengerRepository(
             put("durationHours", tier.durationHours)
             put("priceCents", tier.priceCents)
             put("billingStatus", billingStatus)
+            put("mediaUri", safeMediaUri.take(2000))
             if (previewImageBase64.isNotBlank()) put("previewImageBase64", previewImageBase64.take(350000))
             put("expiresAtMillis", expiresAtMillis)
             put("impressions", 0L)

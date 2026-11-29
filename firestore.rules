@@ -150,6 +150,7 @@ service cloud.firestore {
              (!('targetUrl' in data) || (data.targetUrl is string && data.targetUrl.size() <= 500)) &&
              isValidAdPlan(data) &&
              data.billingStatus in ['free_active', 'pending_payment', 'paused', 'expired'] &&
+             data.mediaUri is string && data.mediaUri.size() >= 1 && data.mediaUri.size() <= 2000 &&
              (!('previewImageBase64' in data) || (data.previewImageBase64 is string && data.previewImageBase64.size() <= 350000)) &&
              data.expiresAtMillis is int && data.expiresAtMillis >= 0 &&
              data.impressions is int && data.impressions >= 0 && data.impressions <= 100000000 &&
@@ -356,8 +357,8 @@ service cloud.firestore {
                        isValidId(adId) &&
                        incoming().ownerId == request.auth.uid &&
                        incoming().impressions == 0 &&
-                       incoming().keys().hasAll(['ownerId', 'advertiserName', 'headline', 'bodyText', 'ctaLabel', 'durationTier', 'durationHours', 'priceCents', 'billingStatus', 'expiresAtMillis', 'impressions', 'createdAt']) &&
-                       incoming().keys().hasOnly(['ownerId', 'advertiserName', 'headline', 'bodyText', 'ctaLabel', 'targetUrl', 'durationTier', 'durationHours', 'priceCents', 'billingStatus', 'previewImageBase64', 'expiresAtMillis', 'impressions', 'createdAt']) &&
+                       incoming().keys().hasAll(['ownerId', 'advertiserName', 'headline', 'bodyText', 'ctaLabel', 'durationTier', 'durationHours', 'priceCents', 'billingStatus', 'mediaUri', 'expiresAtMillis', 'impressions', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'advertiserName', 'headline', 'bodyText', 'ctaLabel', 'targetUrl', 'durationTier', 'durationHours', 'priceCents', 'billingStatus', 'mediaUri', 'previewImageBase64', 'expiresAtMillis', 'impressions', 'createdAt']) &&
                        isValidSponsoredAd(incoming()) &&
                        (
                          (incoming().durationTier == '24_hours' && incoming().billingStatus == 'free_active' && incoming().expiresAtMillis > 0) ||

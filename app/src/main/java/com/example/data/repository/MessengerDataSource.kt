@@ -122,6 +122,7 @@ interface MessengerDataSource {
         ctaLabel: String,
         targetUrl: String,
         tier: AdDurationTier,
+        mediaUri: String = "",
         previewImageBase64: String = ""
     ): Result<String>
 

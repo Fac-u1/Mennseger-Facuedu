@@ -243,6 +243,7 @@ test("SponsoredAds: 24h free activates immediately, 3d/5d/7d/1m require payment 
       durationHours: 24,
       priceCents: 0,
       billingStatus: "free_active",
+      mediaUri: "file:///data/user/0/com.example/cache/ad_video.mp4",
       expiresAtMillis: futureExpiry,
       impressions: 0,
       createdAt: nowTs(),
@@ -284,7 +285,25 @@ test("SponsoredAds: 24h free activates immediately, 3d/5d/7d/1m require payment 
     })
   );
 
-  // Legitimate 7_days paid tier is saved with pending_payment
+  // Attempting to create an ad without a mandatory video (mediaUri) MUST FAIL
+  await assertFails(
+    aliceDb.collection("sponsoredAds").doc("ad_missing_video").set({
+      ownerId: ALICE_UID,
+      advertiserName: "Alice Studio",
+      headline: "Anuncio sin video",
+      bodyText: "Falta el video obligatorio",
+      ctaLabel: "Ver más",
+      durationTier: "24_hours",
+      durationHours: 24,
+      priceCents: 0,
+      billingStatus: "free_active",
+      expiresAtMillis: futureExpiry,
+      impressions: 0,
+      createdAt: nowTs(),
+    })
+  );
+
+  // Legitimate 7_days paid tier with video is saved with pending_payment
   await assertSucceeds(
     aliceDb.collection("sponsoredAds").doc("ad_7d_paid").set({
       ownerId: ALICE_UID,
@@ -296,6 +315,7 @@ test("SponsoredAds: 24h free activates immediately, 3d/5d/7d/1m require payment 
       durationHours: 168,
       priceCents: 599,
       billingStatus: "pending_payment",
+      mediaUri: "file:///data/user/0/com.example/cache/ad_7d_video.mp4",
       expiresAtMillis: 0,
       impressions: 0,
       createdAt: nowTs(),

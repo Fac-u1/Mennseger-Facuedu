@@ -6,7 +6,8 @@ import android.graphics.BitmapFactory
 import android.net.Uri
 import android.util.Base64
 import android.widget.Toast
-import android.widget.VideoView
+import com.example.R
+import com.example.ui.components.TextureVideoPlayer
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
@@ -88,7 +89,6 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.ShortReel
 import com.example.data.model.SponsoredAd
@@ -102,6 +102,7 @@ fun ReelsScreen(
     viewModel: ReelsViewModel,
     currentUserId: String,
     onOpenAdsSettings: () -> Unit,
+    onNavigateInternalRoute: (String) -> Unit = {},
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -220,12 +221,16 @@ fun ReelsScreen(
                             }
 
                             is ReelsFeedEntry.AdItem -> {
-                                LaunchedEffect(entry.ad.id) {
-                                    viewModel.onAdViewed(entry.ad)
+                                LaunchedEffect(entry.ad.id, isCurrentPage) {
+                                    if (isCurrentPage) {
+                                        viewModel.onAdViewed(entry.ad)
+                                    }
                                 }
                                 SponsoredAdFullPage(
                                     ad = entry.ad,
-                                    onOpenAdsSettings = onOpenAdsSettings
+                                    isCurrentPage = isCurrentPage,
+                                    onOpenAdsSettings = onOpenAdsSettings,
+                                    onNavigateInternalRoute = onNavigateInternalRoute
                                 )
                             }
                         }
@@ -529,46 +534,10 @@ private fun ReelFullPage(
             .clickable { isPaused = !isPaused }
     ) {
         if (playableLocalVideo) {
-            var videoViewRef by remember { mutableStateOf<VideoView?>(null) }
-            var mediaPlayerRef by remember { mutableStateOf<android.media.MediaPlayer?>(null) }
-
-            DisposableEffect(reel.id, isCurrentPage, isPaused, isMuted) {
-                val view = videoViewRef
-                val mp = mediaPlayerRef
-                runCatching {
-                    val vol = if (isMuted || !isCurrentPage) 0f else 1f
-                    mp?.setVolume(vol, vol)
-                }
-                if (view != null) {
-                    if (isCurrentPage && !isPaused) {
-                        runCatching { view.start() }
-                    } else {
-                        runCatching { view.pause() }
-                    }
-                }
-                onDispose {
-                    if (!isCurrentPage) {
-                        runCatching { view?.pause() }
-                    }
-                }
-            }
-
-            AndroidView(
-                factory = { ctx ->
-                    VideoView(ctx).apply {
-                        setVideoURI(Uri.parse(reel.mediaUri))
-                        setOnPreparedListener { mp ->
-                            mp.isLooping = true
-                            mediaPlayerRef = mp
-                            val vol = if (isMuted || !isCurrentPage) 0f else 1f
-                            mp.setVolume(vol, vol)
-                            if (isCurrentPage && !isPaused) {
-                                start()
-                            }
-                        }
-                        videoViewRef = this
-                    }
-                },
+            TextureVideoPlayer(
+                videoUri = Uri.parse(reel.mediaUri),
+                isPlaying = isCurrentPage && !isPaused,
+                isMuted = isMuted,
                 modifier = Modifier.fillMaxSize()
             )
         } else if (decodedPreview != null) {
@@ -825,16 +794,233 @@ private fun ReelFullPage(
 @Composable
 private fun SponsoredAdFullPage(
     ad: SponsoredAd,
-    onOpenAdsSettings: () -> Unit
+    isCurrentPage: Boolean,
+    onOpenAdsSettings: () -> Unit,
+    onNavigateInternalRoute: (String) -> Unit
 ) {
     val context = LocalContext.current
+    val resolvedVideoUri = remember(ad.id, ad.localVideoResName, ad.mediaUri) {
+        when (ad.localVideoResName) {
+            "ad_a1_tus_mensajes" -> Uri.parse("android.resource://${context.packageName}/${R.raw.ad_a1_tus_mensajes}")
+            "ad_a2_todo_en_una_app" -> Uri.parse("android.resource://${context.packageName}/${R.raw.ad_a2_todo_en_una_app}")
+            "ad_t1_cambiador_frases" -> Uri.parse("android.resource://${context.packageName}/${R.raw.ad_t1_cambiador_frases}")
+            else -> if (hasPlayableVideoUri(ad.mediaUri)) Uri.parse(ad.mediaUri) else null
+        }
+    }
     val adBitmap = remember(ad.previewImageBase64) { decodeBase64Bitmap(ad.previewImageBase64) }
+    val isOfficialBundled = ad.localVideoResName.isNotBlank() || ad.id.startsWith("bundled_")
     val hoursRemaining = remember(ad.expiresAtMillis) {
         if (ad.expiresAtMillis > System.currentTimeMillis()) {
             ((ad.expiresAtMillis - System.currentTimeMillis()) / 3_600_000L).coerceAtLeast(1L)
         } else {
             24L
         }
+    }
+    val badgeLabel = if (isOfficialBundled) "Anuncio oficial" else "Gratis 24h · Quedan ${hoursRemaining}h"
+
+    val triggerAdCta: () -> Unit = {
+        val internalRoute = ad.internalTargetRoute.trim()
+        val url = ad.targetUrl.trim()
+        when {
+            internalRoute.isNotBlank() -> onNavigateInternalRoute(internalRoute)
+            url.startsWith("https://") || url.startsWith("http://") -> {
+                runCatching {
+                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                }
+            }
+            else -> Toast.makeText(context, "Anuncio de ${ad.advertiserName}", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    if (resolvedVideoUri != null) {
+        var isPaused by remember(ad.id) { mutableStateOf(false) }
+        var isMuted by remember(ad.id) { mutableStateOf(false) }
+
+        Box(
+            modifier = Modifier
+                .fillMaxSize()
+                .background(Color(0xFF070A12))
+                .clickable { isPaused = !isPaused }
+        ) {
+            TextureVideoPlayer(
+                videoUri = resolvedVideoUri,
+                isPlaying = isCurrentPage && !isPaused,
+                isMuted = isMuted,
+                modifier = Modifier.fillMaxSize()
+            )
+
+            if (isPaused) {
+                Surface(
+                    color = Color.Black.copy(alpha = 0.6f),
+                    shape = CircleShape,
+                    modifier = Modifier
+                        .align(Alignment.Center)
+                        .size(64.dp)
+                ) {
+                    Box(contentAlignment = Alignment.Center) {
+                        Icon(
+                            imageVector = Icons.Filled.PlayArrow,
+                            contentDescription = "Reanudar anuncio",
+                            tint = Color.White,
+                            modifier = Modifier.size(36.dp)
+                        )
+                    }
+                }
+            }
+
+            // Bottom gradient scrim for legible sponsored overlay
+            Box(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .height(300.dp)
+                    .align(Alignment.BottomCenter)
+                    .background(
+                        Brush.verticalGradient(
+                            colors = listOf(Color.Transparent, Color.Black.copy(alpha = 0.90f))
+                        )
+                    )
+            )
+
+            // Right-side audio & settings rail for video ad
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(end = 10.dp, bottom = 148.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                IconButton(
+                    onClick = { isMuted = !isMuted },
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .testTag("reel_ad_mute_${ad.id}")
+                ) {
+                    Icon(
+                        imageVector = if (isMuted) Icons.AutoMirrored.Filled.VolumeOff else Icons.AutoMirrored.Filled.VolumeUp,
+                        contentDescription = if (isMuted) "Activar sonido del anuncio" else "Silenciar anuncio",
+                        tint = Color.White
+                    )
+                }
+
+                IconButton(
+                    onClick = onOpenAdsSettings,
+                    modifier = Modifier
+                        .size(48.dp)
+                        .clip(CircleShape)
+                        .background(Color.Black.copy(alpha = 0.55f))
+                        .testTag("reel_ad_settings_${ad.id}")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.Campaign,
+                        contentDescription = "Configurar anuncios",
+                        tint = Color.White
+                    )
+                }
+            }
+
+            // Bottom sponsor metadata + CTA bar
+            Column(
+                modifier = Modifier
+                    .align(Alignment.BottomStart)
+                    .fillMaxWidth()
+                    .padding(start = 16.dp, end = 16.dp, bottom = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    Surface(
+                        color = MaterialTheme.colorScheme.tertiaryContainer,
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Filled.Campaign,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.onTertiaryContainer,
+                                modifier = Modifier.size(14.dp)
+                            )
+                            Text(
+                                text = "ANUNCIO · ${ad.advertiserName}",
+                                style = MaterialTheme.typography.labelSmall,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.onTertiaryContainer
+                            )
+                        }
+                    }
+
+                    Surface(
+                        color = Color.Black.copy(alpha = 0.6f),
+                        shape = RoundedCornerShape(10.dp)
+                    ) {
+                        Text(
+                            text = badgeLabel,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Color.White,
+                            modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp)
+                        )
+                    }
+                }
+
+                Text(
+                    text = ad.headline,
+                    color = Color.White,
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Text(
+                    text = ad.bodyText,
+                    color = Color.White.copy(alpha = 0.88f),
+                    style = MaterialTheme.typography.bodySmall,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis
+                )
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(10.dp),
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Button(
+                        onClick = triggerAdCta,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .weight(1f)
+                            .height(48.dp)
+                            .testTag("reel_ad_cta_${ad.id}")
+                    ) {
+                        Text(ad.ctaLabel.ifBlank { "Ver más" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        if (ad.targetUrl.startsWith("http") && ad.internalTargetRoute.isBlank()) {
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
+                        }
+                    }
+
+                    OutlinedButton(
+                        onClick = onOpenAdsSettings,
+                        shape = RoundedCornerShape(14.dp),
+                        colors = ButtonDefaults.outlinedButtonColors(
+                            containerColor = Color.Black.copy(alpha = 0.45f),
+                            contentColor = Color.White
+                        ),
+                        modifier = Modifier.height(48.dp)
+                    ) {
+                        Text("Anunciar 24h")
+                    }
+                }
+            }
+        }
+        return
     }
 
     Box(
@@ -911,7 +1097,7 @@ private fun SponsoredAdFullPage(
                     }
 
                     Text(
-                        text = "Gratis 24h · Quedan ${hoursRemaining}h",
+                        text = badgeLabel,
                         style = MaterialTheme.typography.labelSmall,
                         color = MaterialTheme.colorScheme.primary
                     )
@@ -934,16 +1120,7 @@ private fun SponsoredAdFullPage(
                 )
 
                 Button(
-                    onClick = {
-                        val url = ad.targetUrl.trim()
-                        if (url.startsWith("https://") || url.startsWith("http://")) {
-                            runCatching {
-                                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                            }
-                        } else {
-                            Toast.makeText(context, "Anuncio de ${ad.advertiserName}", Toast.LENGTH_SHORT).show()
-                        }
-                    },
+                    onClick = triggerAdCta,
                     shape = RoundedCornerShape(16.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -951,7 +1128,7 @@ private fun SponsoredAdFullPage(
                         .testTag("reel_ad_cta_${ad.id}")
                 ) {
                     Text(ad.ctaLabel.ifBlank { "Ver más" })
-                    if (ad.targetUrl.startsWith("http")) {
+                    if (ad.targetUrl.startsWith("http") && ad.internalTargetRoute.isBlank()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                     }

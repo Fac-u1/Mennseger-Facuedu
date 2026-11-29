@@ -76,6 +76,7 @@ import com.example.auth.authStateFlow
 import com.example.auth.onGoogleSignInClicked
 import com.example.auth.signOut
 import com.example.crypto.CryptoManager
+import com.example.data.model.BundledPromoAds
 import com.example.data.repository.MessengerDataSource
 import com.example.data.repository.MessengerRepository
 import com.example.media.SocialShareHelper
@@ -573,6 +574,16 @@ private fun AuthenticatedMessengerShell(
                                     onOpenAdsSettings = {
                                         currentTab = MainTab.SECURITY
                                         showAdsSettings = true
+                                    },
+                                    onNavigateInternalRoute = { route ->
+                                        when (route) {
+                                            BundledPromoAds.ROUTE_CHATS -> currentTab = MainTab.CHATS
+                                            BundledPromoAds.ROUTE_FACU_IA -> currentTab = MainTab.FACU_IA
+                                            BundledPromoAds.ROUTE_SECURITY -> {
+                                                showAdsSettings = false
+                                                currentTab = MainTab.SECURITY
+                                            }
+                                        }
                                     }
                                 )
 
@@ -629,7 +640,11 @@ private fun AuthenticatedMessengerShell(
                                             viewModel = reelsViewModel,
                                             defaultAdvertiserName = displayName,
                                             isGuestMode = isGuestMode,
-                                            onBack = { showAdsSettings = false }
+                                            onBack = { showAdsSettings = false },
+                                            onPreviewInReels = {
+                                                showAdsSettings = false
+                                                currentTab = MainTab.REELS
+                                            }
                                         )
                                     } else {
                                         SecurityProfileScreen(

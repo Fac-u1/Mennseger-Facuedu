@@ -31,6 +31,7 @@ import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.Pause
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Verified
+import androidx.compose.material.icons.filled.VideoCall
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -44,7 +45,9 @@ import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -61,6 +64,7 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.data.model.AdDurationTier
+import com.example.data.model.BundledPromoAds
 import com.example.data.model.SponsoredAd
 import com.example.ui.viewmodel.ReelsViewModel
 import com.example.ui.viewmodel.UiState
@@ -72,12 +76,15 @@ fun AdsSettingsScreen(
     defaultAdvertiserName: String,
     isGuestMode: Boolean,
     onBack: () -> Unit,
+    onPreviewInReels: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     BackHandler(onBack = onBack)
 
     val context = LocalContext.current
     val myAdsState by viewModel.myAdsState.collectAsStateWithLifecycle()
+    val disabledBundledAdIds by viewModel.disabledBundledAdIds.collectAsStateWithLifecycle()
+    val bundledAdImpressions by viewModel.bundledAdImpressions.collectAsStateWithLifecycle()
     val statusBanner by viewModel.statusBanner.collectAsStateWithLifecycle()
 
     var advertiserName by remember { mutableStateOf(defaultAdvertiserName) }
@@ -87,12 +94,21 @@ fun AdsSettingsScreen(
     var targetUrl by remember { mutableStateOf("") }
     var selectedTier by remember { mutableStateOf(AdDurationTier.HOURS_24) }
     var selectedImageUri by remember { mutableStateOf<Uri?>(null) }
+    var selectedVideoUri by remember { mutableStateOf<Uri?>(null) }
 
     val imagePicker = rememberLauncherForActivityResult(
         ActivityResultContracts.PickVisualMedia()
     ) { uri ->
         if (uri != null) {
             selectedImageUri = uri
+        }
+    }
+
+    val videoPicker = rememberLauncherForActivityResult(
+        ActivityResultContracts.PickVisualMedia()
+    ) { uri ->
+        if (uri != null) {
+            selectedVideoUri = uri
         }
     }
 
@@ -152,7 +168,7 @@ fun AdsSettingsScreen(
                         )
                         Text(
                             text = "Solo la duración de 24 horas es gratuita y sale al aire de inmediato en Reels/Shorts. " +
-                                "Los planes de 3 días, 5 días, 7 días y 1 mes son pagos.",
+                                "Los planes de 3 días, 5 días, 7 días y 1 mes son pagos. Todos los anuncios requieren un video obligatorio.",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onPrimaryContainer
                         )
@@ -228,10 +244,35 @@ fun AdsSettingsScreen(
                         )
                     }
 
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                    FlowRow(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
+                        OutlinedButton(
+                            onClick = {
+                                videoPicker.launch(
+                                    PickVisualMediaRequest(ActivityResultContracts.PickVisualMedia.VideoOnly)
+                                )
+                            },
+                            border = BorderStroke(
+                                width = 1.dp,
+                                color = if (selectedVideoUri == null) {
+                                    MaterialTheme.colorScheme.error
+                                } else {
+                                    MaterialTheme.colorScheme.primary
+                                }
+                            ),
+                            modifier = Modifier.testTag("ad_pick_video_button")
+                        ) {
+                            Icon(
+                                imageVector = if (selectedVideoUri != null) Icons.Filled.Verified else Icons.Filled.VideoCall,
+                                contentDescription = null,
+                                tint = if (selectedVideoUri == null) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                                modifier = Modifier.size(18.dp)
+                            )
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text(if (selectedVideoUri == null) "Video (obligatorio) *" else "Video seleccionado")
+                        }
                         OutlinedButton(
                             onClick = {
                                 imagePicker.launch(
@@ -241,15 +282,17 @@ fun AdsSettingsScreen(
                         ) {
                             Icon(Icons.Filled.AddPhotoAlternate, contentDescription = null, modifier = Modifier.size(18.dp))
                             Spacer(modifier = Modifier.width(6.dp))
-                            Text(if (selectedImageUri == null) "Imagen de fondo (opcional)" else "Cambiar imagen")
+                            Text(if (selectedImageUri == null) "Miniatura (opcional)" else "Miniatura lista")
                         }
-                        if (selectedImageUri != null) {
-                            Text(
-                                text = "Imagen lista",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.primary
-                            )
-                        }
+                    }
+
+                    if (selectedVideoUri == null) {
+                        Text(
+                            text = "* Para crear un anuncio es obligatorio elegir un video.",
+                            style = MaterialTheme.typography.labelSmall,
+                            color = MaterialTheme.colorScheme.error,
+                            modifier = Modifier.testTag("ad_video_required_hint")
+                        )
                     }
 
                     Text(
@@ -318,14 +361,16 @@ fun AdsSettingsScreen(
                                 ctaLabel = ctaLabel,
                                 targetUrl = targetUrl,
                                 tier = selectedTier,
-                                imageUri = selectedImageUri
+                                imageUri = selectedImageUri,
+                                videoUri = selectedVideoUri
                             )
                             headline = ""
                             bodyText = ""
                             targetUrl = ""
                             selectedImageUri = null
+                            selectedVideoUri = null
                         },
-                        enabled = headline.isNotBlank() && bodyText.isNotBlank(),
+                        enabled = headline.isNotBlank() && bodyText.isNotBlank() && selectedVideoUri != null,
                         shape = RoundedCornerShape(16.dp),
                         modifier = Modifier
                             .fillMaxWidth()
@@ -339,6 +384,88 @@ fun AdsSettingsScreen(
                                 "Guardar Plan Pago (${selectedTier.priceLabel})"
                             }
                         )
+                    }
+                }
+            }
+
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Anuncios oficiales con video (${BundledPromoAds.officialVideoAds.size})",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.SemiBold,
+                    modifier = Modifier.weight(1f)
+                )
+                if (onPreviewInReels != null) {
+                    TextButton(
+                        onClick = onPreviewInReels,
+                        modifier = Modifier.testTag("ads_preview_in_reels_button")
+                    ) {
+                        Text("Ver en Reels")
+                    }
+                }
+            }
+
+            BundledPromoAds.officialVideoAds.forEach { officialAd ->
+                val isEnabled = !disabledBundledAdIds.contains(officialAd.id)
+                val impressions = bundledAdImpressions[officialAd.id] ?: 0L
+                Card(
+                    shape = RoundedCornerShape(18.dp),
+                    colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Column(
+                        modifier = Modifier.padding(14.dp),
+                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Column(modifier = Modifier.weight(1f)) {
+                                Text(
+                                    text = officialAd.headline,
+                                    style = MaterialTheme.typography.titleSmall,
+                                    fontWeight = FontWeight.Bold
+                                )
+                                Text(
+                                    text = "${officialAd.advertiserName} · Video MP4 integrado",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.primary
+                                )
+                            }
+                            Switch(
+                                checked = isEnabled,
+                                onCheckedChange = { viewModel.toggleBundledAdEnabled(officialAd.id) },
+                                modifier = Modifier.testTag("bundled_ad_switch_${officialAd.id}")
+                            )
+                        }
+                        Text(
+                            text = officialAd.bodyText,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            Text(
+                                text = "Estado: ${if (isEnabled) "Activo en Reels" else "Oculto"} · Vistas: $impressions",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                            if (onPreviewInReels != null) {
+                                TextButton(onClick = onPreviewInReels) {
+                                    Text("Reproducir")
+                                }
+                            }
+                        }
                     }
                 }
             }

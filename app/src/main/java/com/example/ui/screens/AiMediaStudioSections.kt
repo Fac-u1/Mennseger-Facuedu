@@ -8,14 +8,13 @@ import android.media.MediaPlayer
 import android.net.Uri
 import android.os.Build
 import android.provider.MediaStore
-import android.widget.MediaController
 import android.widget.Toast
-import android.widget.VideoView
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -48,6 +47,7 @@ import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -71,12 +71,12 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import com.example.ai.GeneratedAudioResult
 import com.example.ai.GeneratedVideoResult
 import com.example.ai.PhraseTone
 import com.example.media.AudioRecorderHelper
+import com.example.ui.components.TextureVideoPlayer
 import com.example.ui.viewmodel.MediaGenState
 import com.google.firebase.ai.type.AspectRatio
 import java.io.File
@@ -436,21 +436,40 @@ fun VideoStudioSection(
             is MediaGenState.Success -> {
                 val res = state.data
                 if (res.file != null) {
-                    AndroidView(
-                        factory = { ctx ->
-                            VideoView(ctx).apply {
-                                val controller = MediaController(ctx)
-                                controller.setAnchorView(this)
-                                setMediaController(controller)
-                                setVideoURI(Uri.fromFile(res.file))
-                                start()
-                            }
-                        },
+                    var isPlaying by remember(res.file.absolutePath) { mutableStateOf(true) }
+                    var isMuted by remember(res.file.absolutePath) { mutableStateOf(false) }
+                    Box(
                         modifier = Modifier
                             .fillMaxWidth()
                             .height(240.dp)
                             .clip(RoundedCornerShape(18.dp))
-                    )
+                            .background(MaterialTheme.colorScheme.surfaceContainerLowest)
+                            .clickable { isPlaying = !isPlaying }
+                    ) {
+                        TextureVideoPlayer(
+                            videoUri = Uri.fromFile(res.file),
+                            isPlaying = isPlaying,
+                            isMuted = isMuted,
+                            modifier = Modifier.fillMaxSize()
+                        )
+                        Row(
+                            modifier = Modifier
+                                .align(Alignment.BottomEnd)
+                                .padding(8.dp),
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            FilledTonalButton(
+                                onClick = { isMuted = !isMuted }
+                            ) {
+                                Text(if (isMuted) "Con audio" else "Silenciar")
+                            }
+                            FilledTonalButton(
+                                onClick = { isPlaying = !isPlaying }
+                            ) {
+                                Text(if (isPlaying) "Pausar" else "Reproducir")
+                            }
+                        }
+                    }
                 } else if (res.previewBitmap != null) {
                     Image(
                         bitmap = res.previewBitmap.asImageBitmap(),

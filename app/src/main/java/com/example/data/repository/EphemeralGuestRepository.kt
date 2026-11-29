@@ -326,8 +326,11 @@ class EphemeralGuestRepository(
         ctaLabel: String,
         targetUrl: String,
         tier: AdDurationTier,
+        mediaUri: String,
         previewImageBase64: String
     ): Result<String> = runCatching {
+        val safeMediaUri = mediaUri.trim()
+        require(safeMediaUri.isNotBlank()) { "El anuncio debe incluir un video obligatorio." }
         val adId = UUID.randomUUID().toString()
         val isFree24h = tier == AdDurationTier.HOURS_24
         val ad = SponsoredAd(
@@ -342,6 +345,7 @@ class EphemeralGuestRepository(
             durationHours = tier.durationHours,
             priceCents = tier.priceCents,
             billingStatus = if (isFree24h) "free_active" else "pending_payment",
+            mediaUri = safeMediaUri.take(2000),
             previewImageBase64 = previewImageBase64.take(350000),
             expiresAtMillis = if (isFree24h) System.currentTimeMillis() + 24L * 60L * 60L * 1000L else 0L,
             impressions = 0L,
