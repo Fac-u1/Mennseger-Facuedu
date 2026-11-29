@@ -1,6 +1,10 @@
 package com.example.ui.screens
 
+import android.Manifest
+import android.os.Build
 import android.widget.Toast
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -24,6 +28,8 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.NotificationsActive
+import androidx.compose.material.icons.filled.NotificationsOff
 import androidx.compose.material.icons.filled.Shield
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -33,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -40,6 +47,10 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -49,7 +60,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.notifications.MessageNotificationManager
 import com.example.ui.components.E2eeKeyShareCard
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -65,12 +78,43 @@ fun SecurityProfileScreen(
     onToggleTheme: (Boolean) -> Unit,
     onSignOut: () -> Unit,
     isGuestMode: Boolean = false,
-    onConnectGoogle: (() -> Unit)? = null,
     onOpenAdsSettings: (() -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val notificationsEnabled by remember(uid, isGuestMode) {
+        MessageNotificationManager.observeEnabled(context, uid, isGuestMode)
+    }.collectAsStateWithLifecycle()
+    var notificationStatusHint by remember { mutableStateOf<String?>(null) }
+    var pendingTestAfterPermission by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission()
+    ) { granted ->
+        if (granted) {
+            MessageNotificationManager.setEnabled(context, uid, isGuestMode, true)
+            MessageNotificationManager.ensureChannel(context)
+            notificationStatusHint = if (pendingTestAfterPermission) {
+                val sent = MessageNotificationManager.notifyNewMessage(
+                    context = context,
+                    uid = uid,
+                    isGuestMode = isGuestMode,
+                    senderName = displayName,
+                    messagePreview = "Notificación push de prueba activada.",
+                    chatId = "test_preview"
+                )
+                pendingTestAfterPermission = false
+                if (sent) "Notificación de prueba enviada." else "Notificaciones push habilitadas."
+            } else {
+                "Notificaciones push habilitadas."
+            }
+        } else {
+            pendingTestAfterPermission = false
+            MessageNotificationManager.setEnabled(context, uid, isGuestMode, false)
+            notificationStatusHint = "Permiso denegado en Android. Habilitalo desde Ajustes del sistema."
+        }
+    }
 
     Scaffold(
         modifier = modifier.fillMaxSize(),
@@ -138,7 +182,7 @@ fun SecurityProfileScreen(
                             text = if (isGuestMode) {
                                 "Cuenta Invitado Efímera · Se borra al cerrar la app"
                             } else {
-                                "Cuenta verificada con Firebase Auth"
+                                "Cuenta guardada con nombre y contraseña"
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isGuestMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
@@ -263,6 +307,123 @@ fun SecurityProfileScreen(
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
                 modifier = Modifier.fillMaxWidth()
             ) {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(horizontal = 16.dp, vertical = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            modifier = Modifier.weight(1f)
+                        ) {
+                            Icon(
+                                imageVector = if (notificationsEnabled) {
+                                    Icons.Filled.NotificationsActive
+                                } else {
+                                    Icons.Filled.NotificationsOff
+                                },
+                                contentDescription = null,
+                                tint = if (notificationsEnabled) {
+                                    MaterialTheme.colorScheme.primary
+                                } else {
+                                    MaterialTheme.colorScheme.onSurfaceVariant
+                                }
+                            )
+                            Column {
+                                Text(
+                                    text = "Notificaciones push de mensajes",
+                                    style = MaterialTheme.typography.titleSmall
+                                )
+                                Text(
+                                    text = if (notificationsEnabled) {
+                                        "Habilitadas para mensajes nuevos cifrados"
+                                    } else {
+                                        "Deshabilitadas para esta cuenta"
+                                    },
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = notificationsEnabled,
+                            onCheckedChange = { wantEnabled ->
+                                if (!wantEnabled) {
+                                    MessageNotificationManager.setEnabled(context, uid, isGuestMode, false)
+                                    notificationStatusHint = "Notificaciones push deshabilitadas."
+                                } else if (
+                                    Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                    !MessageNotificationManager.hasSystemPermission(context)
+                                ) {
+                                    pendingTestAfterPermission = false
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                } else {
+                                    MessageNotificationManager.setEnabled(context, uid, isGuestMode, true)
+                                    MessageNotificationManager.ensureChannel(context)
+                                    notificationStatusHint = "Notificaciones push habilitadas."
+                                }
+                            },
+                            modifier = Modifier.testTag("push_notifications_switch")
+                        )
+                    }
+
+                    OutlinedButton(
+                        onClick = {
+                            if (
+                                Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                                !MessageNotificationManager.hasSystemPermission(context)
+                            ) {
+                                pendingTestAfterPermission = true
+                                notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                            } else {
+                                val sent = MessageNotificationManager.notifyNewMessage(
+                                    context = context,
+                                    uid = uid,
+                                    isGuestMode = isGuestMode,
+                                    senderName = displayName,
+                                    messagePreview = "Nuevo mensaje cifrado E2EE (prueba).",
+                                    chatId = "test_preview"
+                                )
+                                notificationStatusHint = if (sent) {
+                                    "Notificación push enviada."
+                                } else {
+                                    "Habilitá las notificaciones push primero."
+                                }
+                            }
+                        },
+                        enabled = notificationsEnabled,
+                        shape = RoundedCornerShape(14.dp),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .height(48.dp)
+                            .testTag("test_push_notification_button")
+                    ) {
+                        Text("Probar notificación de mensaje")
+                    }
+
+                    val hint = notificationStatusHint
+                    if (!hint.isNullOrBlank()) {
+                        Text(
+                            text = hint,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+                }
+            }
+
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth()
+            ) {
                 Row(
                     modifier = Modifier
                         .fillMaxWidth()
@@ -286,19 +447,6 @@ fun SecurityProfileScreen(
             }
 
             Spacer(modifier = Modifier.height(6.dp))
-
-            if (isGuestMode && onConnectGoogle != null) {
-                Button(
-                    onClick = onConnectGoogle,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(50.dp)
-                        .testTag("connect_google_from_guest_button")
-                ) {
-                    Text("Iniciar con cuenta permanente de Google")
-                }
-            }
 
             Button(
                 onClick = onSignOut,

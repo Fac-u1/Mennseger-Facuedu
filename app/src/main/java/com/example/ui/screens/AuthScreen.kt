@@ -22,31 +22,41 @@ import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.Key
 import androidx.compose.material.icons.filled.Lock
+import androidx.compose.material.icons.filled.Person
+import androidx.compose.material.icons.filled.PersonAdd
 import androidx.compose.material.icons.filled.PersonOutline
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Videocam
+import androidx.compose.material.icons.filled.Visibility
+import androidx.compose.material.icons.filled.VisibilityOff
+import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
-import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -59,11 +69,14 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.input.PasswordVisualTransformation
+import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
-import com.example.auth.onGoogleSignInClicked
-import com.example.auth.safeCredentialManagerOrNull
+import com.example.auth.LocalAccountManager
 
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
@@ -72,10 +85,45 @@ fun AuthScreen(
     onEnterGuestMode: () -> Unit = {}
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember { safeCredentialManagerOrNull(context) }
-    var isLoading by remember { mutableStateOf(false) }
+    val savedAccountNames by remember { LocalAccountManager.savedAccountNamesFlow(context) }
+        .collectAsStateWithLifecycle()
+
+    var isRegisterMode by rememberSaveable { mutableStateOf(savedAccountNames.isEmpty()) }
+    var accountName by rememberSaveable { mutableStateOf("") }
+    var password by rememberSaveable { mutableStateOf("") }
+    var passwordVisible by rememberSaveable { mutableStateOf(false) }
     var errorMessage by remember { mutableStateOf<String?>(null) }
+
+    LaunchedEffect(savedAccountNames.size) {
+        if (savedAccountNames.isNotEmpty() && accountName.isBlank() && !isRegisterMode) {
+            accountName = savedAccountNames.first()
+        }
+    }
+
+    fun submitAccountForm() {
+        errorMessage = null
+        val result = if (isRegisterMode) {
+            LocalAccountManager.registerAccount(
+                context = context,
+                rawName = accountName,
+                rawPassword = password
+            )
+        } else {
+            LocalAccountManager.loginAccount(
+                context = context,
+                rawName = accountName,
+                rawPassword = password
+            )
+        }
+        result
+            .onSuccess {
+                password = ""
+                onAuthSuccess()
+            }
+            .onFailure { err ->
+                errorMessage = err.message ?: "No se pudo validar la cuenta."
+            }
+    }
 
     Box(
         modifier = Modifier
@@ -143,12 +191,12 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(20.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Box(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(210.dp)
+                        .height(180.dp)
                         .clip(RoundedCornerShape(24.dp))
                         .border(
                             width = 1.dp,
@@ -201,23 +249,24 @@ fun AuthScreen(
                     }
                 }
 
-                Spacer(modifier = Modifier.height(22.dp))
+                Spacer(modifier = Modifier.height(18.dp))
 
                 Text(
                     text = "Conversá cifrado.\nCreá sin límites.",
-                    style = MaterialTheme.typography.displaySmall,
+                    style = MaterialTheme.typography.headlineMedium,
+                    fontWeight = FontWeight.Bold,
                     color = MaterialTheme.colorScheme.onBackground
                 )
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(8.dp))
 
                 Text(
-                    text = "Mensajes cifrados de extremo a extremo, videollamadas en vivo, envío seguro de documentos y FacuIA para reescribir frases, transcribir voz y generar fotos, videos y música.",
-                    style = MaterialTheme.typography.bodyLarge,
+                    text = "Creá tu cuenta con nombre y contraseña para guardar tus chats, Reels y anuncios, o entrá al instante en Modo Invitado.",
+                    style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
 
-                Spacer(modifier = Modifier.height(18.dp))
+                Spacer(modifier = Modifier.height(14.dp))
 
                 FlowRow(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -230,7 +279,7 @@ fun AuthScreen(
                 }
             }
 
-            Spacer(modifier = Modifier.height(28.dp))
+            Spacer(modifier = Modifier.height(20.dp))
 
             Column(
                 modifier = Modifier.widthIn(max = 520.dp),
@@ -255,75 +304,185 @@ fun AuthScreen(
                     }
                 }
 
-                Button(
-                    onClick = {
-                        errorMessage = null
-                        isLoading = true
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                isLoading = false
-                                onAuthSuccess()
-                            },
-                            onAuthError = { msg ->
-                                isLoading = false
-                                errorMessage = msg
-                            },
-                            scope = scope,
-                            onAuthCancelled = {
-                                isLoading = false
-                            }
-                        )
-                    },
-                    enabled = !isLoading,
-                    shape = RoundedCornerShape(18.dp),
-                    colors = ButtonDefaults.buttonColors(
-                        containerColor = MaterialTheme.colorScheme.primary,
-                        contentColor = MaterialTheme.colorScheme.onPrimary
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.surfaceContainerLow
                     ),
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .height(56.dp)
-                        .testTag("google_sign_in_button")
+                    modifier = Modifier.fillMaxWidth()
                 ) {
-                    if (isLoading) {
-                        CircularProgressIndicator(
-                            modifier = Modifier.size(22.dp),
-                            color = MaterialTheme.colorScheme.onPrimary,
-                            strokeWidth = 2.5.dp
-                        )
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text("Verificando con Firebase...", fontWeight = FontWeight.SemiBold)
-                    } else {
-                        Box(
-                            modifier = Modifier
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(Color.White),
-                            contentAlignment = Alignment.Center
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
+                    ) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
                         ) {
-                            Text(
-                                text = "G",
-                                style = MaterialTheme.typography.titleSmall,
-                                fontWeight = FontWeight.Bold,
-                                color = Color(0xFF0B1B2B)
+                            FilterChip(
+                                selected = isRegisterMode,
+                                onClick = {
+                                    isRegisterMode = true
+                                    errorMessage = null
+                                },
+                                label = { Text("Nueva cuenta") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.PersonAdd,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("mode_register_chip")
+                            )
+                            FilterChip(
+                                selected = !isRegisterMode,
+                                onClick = {
+                                    isRegisterMode = false
+                                    errorMessage = null
+                                },
+                                label = { Text("Iniciar sesión") },
+                                leadingIcon = {
+                                    Icon(
+                                        imageVector = Icons.Filled.Key,
+                                        contentDescription = null,
+                                        modifier = Modifier.size(18.dp)
+                                    )
+                                },
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("mode_login_chip")
                             )
                         }
-                        Spacer(modifier = Modifier.width(12.dp))
-                        Text(
-                            text = "Continuar con Google",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold
+
+                        if (!isRegisterMode && savedAccountNames.isNotEmpty()) {
+                            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                                Text(
+                                    text = "Cuentas guardadas en este dispositivo:",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                                )
+                                FlowRow(
+                                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                    verticalArrangement = Arrangement.spacedBy(6.dp)
+                                ) {
+                                    savedAccountNames.forEach { savedName ->
+                                        AssistChip(
+                                            onClick = {
+                                                accountName = savedName
+                                                errorMessage = null
+                                            },
+                                            label = { Text(savedName) }
+                                        )
+                                    }
+                                }
+                            }
+                        }
+
+                        OutlinedTextField(
+                            value = accountName,
+                            onValueChange = {
+                                accountName = it
+                                errorMessage = null
+                            },
+                            label = { Text("Nombre de usuario") },
+                            placeholder = { Text("Ej: Facundo") },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(Icons.Filled.Person, contentDescription = null)
+                            },
+                            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("account_name_input")
                         )
+
+                        OutlinedTextField(
+                            value = password,
+                            onValueChange = {
+                                password = it
+                                errorMessage = null
+                            },
+                            label = { Text("Contraseña") },
+                            placeholder = { Text("Mínimo 4 caracteres") },
+                            singleLine = true,
+                            leadingIcon = {
+                                Icon(Icons.Filled.Lock, contentDescription = null)
+                            },
+                            trailingIcon = {
+                                IconButton(onClick = { passwordVisible = !passwordVisible }) {
+                                    Icon(
+                                        imageVector = if (passwordVisible) {
+                                            Icons.Filled.VisibilityOff
+                                        } else {
+                                            Icons.Filled.Visibility
+                                        },
+                                        contentDescription = if (passwordVisible) {
+                                            "Ocultar contraseña"
+                                        } else {
+                                            "Mostrar contraseña"
+                                        }
+                                    )
+                                }
+                            },
+                            visualTransformation = if (passwordVisible) {
+                                VisualTransformation.None
+                            } else {
+                                PasswordVisualTransformation()
+                            },
+                            keyboardOptions = KeyboardOptions(
+                                keyboardType = KeyboardType.Password,
+                                imeAction = ImeAction.Done
+                            ),
+                            keyboardActions = KeyboardActions(
+                                onDone = { submitAccountForm() }
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .testTag("account_password_input")
+                        )
+
+                        Button(
+                            onClick = { submitAccountForm() },
+                            shape = RoundedCornerShape(16.dp),
+                            colors = ButtonDefaults.buttonColors(
+                                containerColor = MaterialTheme.colorScheme.primary,
+                                contentColor = MaterialTheme.colorScheme.onPrimary
+                            ),
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .height(54.dp)
+                                .testTag("account_submit_button")
+                        ) {
+                            Icon(
+                                imageVector = if (isRegisterMode) {
+                                    Icons.Filled.PersonAdd
+                                } else {
+                                    Icons.Filled.Lock
+                                },
+                                contentDescription = null,
+                                modifier = Modifier.size(20.dp)
+                            )
+                            Spacer(modifier = Modifier.width(10.dp))
+                            Text(
+                                text = if (isRegisterMode) {
+                                    "Crear y guardar cuenta"
+                                } else {
+                                    "Entrar a mi cuenta"
+                                },
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold
+                            )
+                        }
                     }
                 }
 
-                Spacer(modifier = Modifier.height(10.dp))
+                Spacer(modifier = Modifier.height(12.dp))
 
                 OutlinedButton(
                     onClick = onEnterGuestMode,
-                    enabled = !isLoading,
                     shape = RoundedCornerShape(18.dp),
                     modifier = Modifier
                         .fillMaxWidth()
@@ -346,7 +505,7 @@ fun AuthScreen(
                 Spacer(modifier = Modifier.height(10.dp))
 
                 Text(
-                    text = "Modo Invitado: sesión cifrada en memoria; toda la cuenta y datos se eliminan automáticamente al cerrar la app.",
+                    text = "Las cuentas con nombre y contraseña se guardan en tu dispositivo con clave protegida. En Modo Invitado todo vive solo en RAM y se borra al cerrar la app.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )

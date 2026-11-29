@@ -1,7 +1,7 @@
 <resources>
     <string name="app_name">Facuedu.uy Mennseger</string>
     <string name="tagline_encrypted">Mensajería cifrada E2EE · Videollamadas · FacuIA</string>
-    <string name="sign_in_google">Continuar con Google</string>
+    <string name="sign_in_account">Crear cuenta o iniciar sesión</string>
     <string name="tab_chats">Chats</string>
     <string name="tab_reels">Reels</string>
     <string name="tab_calls">Llamar</string>

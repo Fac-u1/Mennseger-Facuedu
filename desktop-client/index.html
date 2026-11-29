@@ -5,13 +5,13 @@
     <meta name="viewport" content="width=device-width, initial-scale=1.0" />
     <meta
       http-equiv="Content-Security-Policy"
-      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob: https://lh3.googleusercontent.com; media-src 'self' blob: data:; connect-src 'self' https://*.googleapis.com https://*.firebaseio.com wss://*.firebaseio.com;"
+      content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; media-src 'self' blob: data:; connect-src 'self';"
     />
     <title>Facuedu.uy Mennseger</title>
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <!-- Welcome / Google & Guest Login View -->
+    <!-- Welcome / Name+Password & Guest Login View -->
     <div id="authView" class="auth-screen">
       <div class="auth-card">
         <img src="build/icon.png" alt="Logo Facuedu.uy Mennseger" class="auth-logo" />
@@ -21,7 +21,7 @@
         </p>
 
         <div class="auth-badges">
-          <span class="pill">Google OAuth2</span>
+          <span class="pill">Cuenta Guardada</span>
           <span class="pill">AES-256-GCM</span>
           <span class="pill">Reels &amp; FacuIA</span>
           <span class="pill">Modo Invitado RAM</span>
@@ -29,41 +29,45 @@
 
         <p id="authErrorBox" class="auth-error hidden"></p>
 
-        <button id="googleSignInBtn" class="btn-primary btn-lg auth-google-btn">
-          <span class="google-badge">G</span>
-          <span>Continuar con Google</span>
-        </button>
+        <div class="auth-mode-tabs">
+          <button id="modeRegisterBtn" class="chip active" type="button">Nueva cuenta</button>
+          <button id="modeLoginBtn" class="chip" type="button">Iniciar sesión</button>
+        </div>
 
-        <button id="enterGuestBtn" class="btn-secondary btn-lg">
+        <div id="savedAccountsWrap" class="saved-accounts-wrap hidden">
+          <span class="muted">Cuentas guardadas en este equipo:</span>
+          <div id="savedAccountsList" class="saved-accounts-row"></div>
+        </div>
+
+        <form id="accountAuthForm" class="auth-form">
+          <input
+            type="text"
+            id="accountNameInput"
+            placeholder="Tu nombre de usuario"
+            autocomplete="username"
+            required
+          />
+          <div class="auth-input-wrap">
+            <input
+              type="password"
+              id="accountPasswordInput"
+              placeholder="Contraseña (mín. 4 caracteres)"
+              autocomplete="current-password"
+              required
+            />
+            <button id="toggleAccountPasswordBtn" class="btn-ghost-sm" type="button" title="Mostrar u ocultar contraseña">👁️</button>
+          </div>
+          <button id="accountSubmitBtn" class="btn-primary btn-lg" type="submit">
+            Crear y guardar cuenta
+          </button>
+        </form>
+
+        <button id="enterGuestBtn" class="btn-secondary btn-lg" type="button">
           Entrar en Modo Prueba (Invitado)
         </button>
 
-        <button id="toggleGoogleConfigBtn" class="btn-ghost-sm">
-          ⚙️ Configurar Google Client ID (Opcional)
-        </button>
-
-        <div id="googleConfigDrawer" class="oauth-drawer hidden">
-          <p class="muted">
-            Ingresá tu Client ID de aplicación de escritorio de Google Cloud para autenticar cuentas Google en Windows, macOS o Linux.
-          </p>
-          <input
-            type="text"
-            id="oauthClientIdInput"
-            placeholder="xxxx.apps.googleusercontent.com (GOOGLE_DESKTOP_CLIENT_ID)"
-          />
-          <input
-            type="text"
-            id="oauthFirebaseKeyInput"
-            placeholder="Firebase Web API Key (opcional, para vincular UID Firebase)"
-          />
-          <div class="row-gap">
-            <button id="saveGoogleConfigBtn" class="btn-primary-sm">Guardar y Conectar</button>
-            <button id="cancelGoogleConfigBtn" class="btn-ghost-sm">Cerrar</button>
-          </div>
-        </div>
-
         <p class="auth-note">
-          Con Google mantenés tu identidad verificada. En Modo Invitado la cuenta vive en RAM y se elimina automáticamente al cerrar la ventana.
+          Tu cuenta con nombre y contraseña se guarda cifrada en este equipo. En Modo Invitado todo vive en RAM y se elimina al cerrar la ventana.
         </p>
 
         <div class="auth-footer" id="authPlatformInfo"></div>
@@ -90,7 +94,6 @@
         <header id="sessionTopbar" class="guest-topbar">
           <span id="guestBannerText">Modo Invitado Efímero · Se borra al cerrar</span>
           <div class="row-gap">
-            <button id="topConnectGoogleBtn" class="btn-secondary-sm">Conectar Google</button>
             <button id="topWipeBtn" class="btn-danger-sm">Eliminar cuenta y salir</button>
           </div>
         </header>
@@ -432,7 +435,6 @@
             <div class="card">
               <div class="row-between">
                 <h2>Perfil y Seguridad E2EE</h2>
-                <button id="secConnectGoogleBtn" class="btn-primary-sm">Conectar Google</button>
               </div>
               <div class="kv-grid">
                 <div><span class="muted">Cuenta</span><strong id="secDisplayName">-</strong></div>
@@ -441,6 +443,28 @@
                 <div><span class="muted">Safety Number</span><strong class="mono" id="secFingerprint">-</strong></div>
                 <div><span class="muted">Clave Pública (Base64)</span><p class="mono" id="secPubKey">-</p></div>
               </div>
+            </div>
+
+            <div class="card" id="pushNotificationsCard">
+              <div class="row-between wrap-row">
+                <div>
+                  <div class="row-gap">
+                    <h3>🔔 Notificaciones push de mensajes nuevos</h3>
+                    <span id="pushNotificationsBadge" class="pill">Habilitadas</span>
+                  </div>
+                  <p class="muted">
+                    Recibí alertas de escritorio cuando lleguen mensajes nuevos cifrados (Windows, macOS y Linux).
+                  </p>
+                </div>
+                <div class="row-gap">
+                  <button id="testNotificationBtn" class="btn-secondary-sm" type="button">Probar</button>
+                  <label class="toggle-switch" title="Habilitar o deshabilitar notificaciones push de mensajes">
+                    <input type="checkbox" id="pushNotificationsToggle" checked />
+                    <span class="toggle-slider"></span>
+                  </label>
+                </div>
+              </div>
+              <p id="pushNotificationFeedback" class="feedback-text hidden"></p>
             </div>
 
             <!-- Anuncios en Reels (24h Gratis vs planes pagos + Video obligatorio) -->

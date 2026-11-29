@@ -115,6 +115,7 @@ let recordedFeedImpressions = new Set();
 let objectUrlsToRevoke = [];
 let aiChatMessages = [];
 let lastRewrittenPhrase = '';
+let pushNotificationsEnabled = true;
 
 function registerObjectUrl(url) {
   if (url && url.startsWith('blob:')) {
@@ -196,11 +197,94 @@ function showAdFormFeedback(message) {
   }
 }
 
-async function initSession({ isGuest, googleUser = null }) {
+async function persistCurrentAccountState() {
+  if (!guestSession || guestSession.isGuest) return;
+  if (!window.desktopPlatform || typeof window.desktopPlatform.saveAccountState !== 'function') return;
+  try {
+    await window.desktopPlatform.saveAccountState({
+      uid: guestSession.uid,
+      state: {
+        chats,
+        activeChatId,
+        callHistory,
+        reelsList: reelsList.map((r) => ({
+          ...r,
+          videoSrc: r.videoSrc && r.videoSrc.startsWith('blob:') ? '' : r.videoSrc
+        })),
+        userAds: userAds.map((a) => ({
+          ...a,
+          videoSrc: a.videoSrc && a.videoSrc.startsWith('blob:') ? '' : a.videoSrc
+        })),
+        aiChatMessages,
+        securitySettings: {
+          pushNotificationsEnabled
+        }
+      }
+    });
+  } catch (_) {
+    // Ignore persistence write errors
+  }
+}
+
+function syncNotificationSettingsUi() {
+  const toggle = document.getElementById('pushNotificationsToggle');
+  const badge = document.getElementById('pushNotificationsBadge');
+  const testBtn = document.getElementById('testNotificationBtn');
+  if (toggle) toggle.checked = Boolean(pushNotificationsEnabled);
+  if (badge) {
+    badge.textContent = pushNotificationsEnabled ? 'Habilitadas' : 'Deshabilitadas';
+    badge.classList.toggle('pill-off', !pushNotificationsEnabled);
+  }
+  if (testBtn) testBtn.disabled = !pushNotificationsEnabled;
+}
+
+function showPushNotificationFeedback(message) {
+  const el = document.getElementById('pushNotificationFeedback');
+  if (!el) return;
+  if (!message) {
+    el.textContent = '';
+    el.classList.add('hidden');
+  } else {
+    el.textContent = message;
+    el.classList.remove('hidden');
+  }
+}
+
+async function syncNotificationPreferenceToMain() {
+  if (window.desktopPlatform && typeof window.desktopPlatform.setNotificationPreference === 'function') {
+    try {
+      await window.desktopPlatform.setNotificationPreference({ enabled: pushNotificationsEnabled });
+    } catch (_) {
+      // Ignore IPC errors outside Electron
+    }
+  }
+}
+
+async function notifyNewMessage({ chatId = '', title = 'Nuevo mensaje', body = '', force = false }) {
+  if (!pushNotificationsEnabled) return { shown: false, reason: 'disabled' };
+  const isViewingTargetChat =
+    !force &&
+    document.hasFocus() &&
+    document.getElementById('tab-chats')?.classList.contains('active') &&
+    chatId &&
+    activeChatId === chatId;
+  if (isViewingTargetChat) return { shown: false, reason: 'already_visible' };
+
+  if (window.desktopPlatform && typeof window.desktopPlatform.showDesktopNotification === 'function') {
+    return window.desktopPlatform.showDesktopNotification({ chatId, title, body });
+  }
+  if (typeof Notification !== 'undefined' && Notification.permission === 'granted') {
+    new Notification(title, { body });
+    return { shown: true };
+  }
+  return { shown: false, reason: 'unavailable' };
+}
+
+async function initSession({ isGuest, savedAccount = null }) {
   const suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 8);
-  const uid = isGuest ? `guest_${suffix}` : googleUser?.uid || `google_${suffix}`;
-  const displayName = isGuest ? `Invitado #${suffix}` : googleUser?.displayName || 'Usuario Google';
-  const email = isGuest ? '' : googleUser?.email || '';
+  const uid = isGuest ? `guest_${suffix}` : savedAccount?.uid || `acct_${suffix}`;
+  const displayName = isGuest ? `Invitado #${suffix}` : savedAccount?.displayName || 'Usuario Facuedu';
+  const email = isGuest ? '' : 'Cuenta guardada en dispositivo';
 
   const keyPair = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' },
@@ -226,49 +310,68 @@ async function initSession({ isGuest, googleUser = null }) {
     uid,
     displayName,
     email,
-    photoUrl: googleUser?.photoUrl || '',
+    photoUrl: '',
     publicKeyBase64: toBase64(spki),
     fingerprint,
     aesKey
   };
 
-  chats = [
-    {
-      id: 'vault_personal',
-      title: 'Bóveda Personal E2EE',
-      type: 'vault',
-      peerUid: uid,
-      messages: []
-    }
-  ];
-  activeChatId = 'vault_personal';
-  callHistory = [];
-  reelsList = [
-    {
-      id: `reel_ai_seed_${suffix}`,
-      authorId: 'facuia_official',
-      authorName: 'FacuIA Shorts',
-      title: AI_SHORT_PRESETS[0].title,
-      caption: AI_SHORT_PRESETS[0].caption,
-      sourceType: 'ai_generated',
-      videoSrc: '',
-      palette: AI_SHORT_PRESETS[0].palette,
-      likes: 12,
-      liked: false,
-      aiAutoSpawned: true
-    }
-  ];
-  userAds = [];
+  let restored = null;
+  if (!isGuest && window.desktopPlatform && typeof window.desktopPlatform.loadAccountState === 'function') {
+    restored = await window.desktopPlatform.loadAccountState(uid);
+  }
+
+  chats =
+    restored && Array.isArray(restored.chats) && restored.chats.length > 0
+      ? restored.chats
+      : [
+          {
+            id: 'vault_personal',
+            title: 'Bóveda Personal E2EE',
+            type: 'vault',
+            peerUid: uid,
+            messages: []
+          }
+        ];
+  activeChatId = (restored && restored.activeChatId) || chats[0].id;
+  callHistory = restored && Array.isArray(restored.callHistory) ? restored.callHistory : [];
+  reelsList =
+    restored && Array.isArray(restored.reelsList) && restored.reelsList.length > 0
+      ? restored.reelsList
+      : [
+          {
+            id: `reel_ai_seed_${suffix}`,
+            authorId: 'facuia_official',
+            authorName: 'FacuIA Shorts',
+            title: AI_SHORT_PRESETS[0].title,
+            caption: AI_SHORT_PRESETS[0].caption,
+            sourceType: 'ai_generated',
+            videoSrc: '',
+            palette: AI_SHORT_PRESETS[0].palette,
+            likes: 12,
+            liked: false,
+            aiAutoSpawned: true
+          }
+        ];
+  userAds = restored && Array.isArray(restored.userAds) ? restored.userAds : [];
   currentFeedIndex = 0;
   recordedFeedImpressions = new Set();
-  aiChatMessages = [
-    {
-      role: 'assistant',
-      text: '¡Hola! Soy FacuIA. Podés reescribir mensajes con distintos tonos, consultar ideas o generar nuevos Shorts para Reels.'
-    }
-  ];
+  aiChatMessages =
+    restored && Array.isArray(restored.aiChatMessages) && restored.aiChatMessages.length > 0
+      ? restored.aiChatMessages
+      : [
+          {
+            role: 'assistant',
+            text: '¡Hola! Soy FacuIA. Podés reescribir mensajes con distintos tonos, consultar ideas o generar nuevos Shorts para Reels.'
+          }
+        ];
   lastRewrittenPhrase = '';
+  pushNotificationsEnabled =
+    typeof restored?.securitySettings?.pushNotificationsEnabled === 'boolean'
+      ? restored.securitySettings.pushNotificationsEnabled
+      : true;
 
+  await syncNotificationPreferenceToMain();
   syncSessionViews();
 }
 
@@ -280,35 +383,29 @@ function getShareLink() {
 function syncSessionViews() {
   if (!guestSession) return;
   const topbar = document.getElementById('sessionTopbar');
-  const topConnectBtn = document.getElementById('topConnectGoogleBtn');
-  const secConnectBtn = document.getElementById('secConnectGoogleBtn');
   const topWipeBtn = document.getElementById('topWipeBtn');
   const secWipeBtn = document.getElementById('secWipeBtn');
   const secSignOutTitle = document.getElementById('secSignOutTitle');
   const secSignOutDesc = document.getElementById('secSignOutDesc');
 
   if (guestSession.isGuest) {
-    topbar.classList.remove('google-topbar');
+    topbar.classList.remove('saved-topbar');
     document.getElementById('guestBannerText').textContent =
       `${guestSession.displayName} · Modo Invitado Efímero (se borra al cerrar)`;
-    topConnectBtn.classList.remove('hidden');
-    secConnectBtn.classList.remove('hidden');
     topWipeBtn.textContent = 'Eliminar cuenta y salir';
     secSignOutTitle.textContent = 'Eliminar cuenta de invitado';
     secSignOutDesc.textContent = 'Destruye claves ECDH, mensajes, llamadas y caché de la sesión inmediatamente.';
     secWipeBtn.textContent = 'Eliminar cuenta invitado y salir';
     document.getElementById('secEmail').textContent = 'Sesión temporal en memoria RAM';
   } else {
-    topbar.classList.add('google-topbar');
+    topbar.classList.add('saved-topbar');
     document.getElementById('guestBannerText').textContent =
-      `Google · ${guestSession.displayName}${guestSession.email ? ` (${guestSession.email})` : ''}`;
-    topConnectBtn.classList.add('hidden');
-    secConnectBtn.classList.add('hidden');
+      `Cuenta guardada · ${guestSession.displayName}`;
     topWipeBtn.textContent = 'Cerrar sesión';
-    secSignOutTitle.textContent = 'Cerrar sesión de Google';
-    secSignOutDesc.textContent = 'Cierra tu cuenta Google en este equipo y limpia las claves de la sesión.';
+    secSignOutTitle.textContent = 'Cerrar sesión de mi cuenta';
+    secSignOutDesc.textContent = 'Tus datos quedan guardados en este equipo y podés volver a entrar con tu nombre y contraseña.';
     secWipeBtn.textContent = 'Cerrar sesión';
-    document.getElementById('secEmail').textContent = guestSession.email || 'Cuenta Google verificada';
+    document.getElementById('secEmail').textContent = 'Cuenta con nombre y contraseña guardada';
   }
 
   document.getElementById('secDisplayName').textContent = guestSession.displayName;
@@ -325,6 +422,8 @@ function syncSessionViews() {
   renderBundledAdsList();
   renderMyAdsList();
   renderActiveReelOrAd();
+  syncNotificationSettingsUi();
+  showPushNotificationFeedback('');
 }
 
 function renderChatList() {
@@ -409,6 +508,36 @@ async function sendEncryptedText(plaintext) {
   });
   renderChatList();
   renderActiveChat();
+  persistCurrentAccountState();
+}
+
+async function receiveIncomingEncryptedMessage({ chatId, senderName, plaintext }) {
+  if (!guestSession || !plaintext || !String(plaintext).trim()) return;
+  const targetChat = chats.find((c) => c.id === chatId) || chats[0];
+  if (!targetChat) return;
+  const cleanText = String(plaintext).trim();
+  const iv = crypto.getRandomValues(new Uint8Array(12));
+  const ciphertext = await crypto.subtle.encrypt(
+    { name: 'AES-GCM', iv },
+    guestSession.aesKey,
+    new TextEncoder().encode(cleanText)
+  );
+  targetChat.messages.push({
+    plaintext: cleanText,
+    ciphertextPreview: toBase64(ciphertext).slice(0, 32) + '...',
+    ivPreview: toBase64(iv),
+    time: new Date().toLocaleTimeString()
+  });
+  renderChatList();
+  if (targetChat.id === activeChatId) {
+    renderActiveChat();
+  }
+  persistCurrentAccountState();
+  await notifyNewMessage({
+    chatId: targetChat.id,
+    title: `Nuevo mensaje · ${senderName || targetChat.title}`,
+    body: cleanText.slice(0, 120)
+  });
 }
 
 function stopReelsPlayback() {
@@ -852,7 +981,7 @@ function rewritePhraseLocally(text, tone) {
     case 'persuasive':
       return `No te pierdas esto: ${clean}. Es una oportunidad ideal para avanzar hoy mismo.`;
     case 'english':
-      return `[EN] ${clean} (Tip: conectá Google/Firebase en Android para traducción neural Gemini en la nube).`;
+      return `[EN] ${clean} (Tip: activá FacuIA en Android para traducción neural Gemini en la nube).`;
     case 'grammar':
       return clean.charAt(0).toUpperCase() + clean.slice(1) + (/[.!?]$/.test(clean) ? '' : '.');
     default:
@@ -975,9 +1104,15 @@ function endVideoCall() {
   renderCallHistory();
 }
 
-function wipeAndReturnToLogin() {
+async function wipeAndReturnToLogin() {
   if (mediaStream || callTimerId) {
     endVideoCall();
+  }
+  if (guestSession && !guestSession.isGuest) {
+    await persistCurrentAccountState();
+    if (window.desktopPlatform && typeof window.desktopPlatform.logoutLocalAccount === 'function') {
+      await window.desktopPlatform.logoutLocalAccount();
+    }
   }
   stopReelsPlayback();
   revokeAllObjectUrls();
@@ -993,41 +1128,96 @@ function wipeAndReturnToLogin() {
   pendingAdVideoName = '';
   aiChatMessages = [];
   lastRewrittenPhrase = '';
+  pushNotificationsEnabled = true;
+  await syncNotificationPreferenceToMain();
   document.getElementById('appShell').classList.add('hidden');
   document.getElementById('authView').classList.remove('hidden');
+  await refreshSavedAccountsList();
 }
 
-async function runGoogleSignInFlow(fromGuest = false) {
+let authRegisterMode = true;
+
+function setAuthMode(registerMode) {
+  authRegisterMode = Boolean(registerMode);
+  document.getElementById('modeRegisterBtn').classList.toggle('active', authRegisterMode);
+  document.getElementById('modeLoginBtn').classList.toggle('active', !authRegisterMode);
+  document.getElementById('accountSubmitBtn').textContent = authRegisterMode
+    ? 'Crear y guardar cuenta'
+    : 'Entrar a mi cuenta';
   setAuthError('');
-  const googleBtn = document.getElementById('googleSignInBtn');
-  googleBtn.disabled = true;
-  try {
-    if (!window.desktopPlatform || typeof window.desktopPlatform.signInWithGoogle !== 'function') {
-      setAuthError('Google Sign-In requiere el entorno de escritorio.');
-      return;
-    }
-    const res = await window.desktopPlatform.signInWithGoogle();
-    if (res && res.ok && res.user) {
-      await initSession({ isGuest: false, googleUser: res.user });
-      document.getElementById('authView').classList.add('hidden');
-      document.getElementById('appShell').classList.remove('hidden');
-      switchTab('chats');
-    } else {
-      if (fromGuest) {
-        wipeAndReturnToLogin();
-      }
-      setAuthError((res && res.error) || 'No se pudo completar el inicio de sesión con Google.');
-      if (res && res.needsConfig) {
-        document.getElementById('googleConfigDrawer').classList.remove('hidden');
-      }
-    }
-  } finally {
-    googleBtn.disabled = false;
+}
+
+async function refreshSavedAccountsList() {
+  const wrap = document.getElementById('savedAccountsWrap');
+  const list = document.getElementById('savedAccountsList');
+  if (!wrap || !list) return;
+  if (!window.desktopPlatform || typeof window.desktopPlatform.listLocalAccounts !== 'function') {
+    wrap.classList.add('hidden');
+    return;
   }
+  const accounts = await window.desktopPlatform.listLocalAccounts();
+  list.innerHTML = '';
+  if (!Array.isArray(accounts) || accounts.length === 0) {
+    wrap.classList.add('hidden');
+    return;
+  }
+  wrap.classList.remove('hidden');
+  accounts.forEach((acct) => {
+    const chip = document.createElement('button');
+    chip.type = 'button';
+    chip.className = 'chip';
+    chip.textContent = acct.displayName;
+    chip.addEventListener('click', () => {
+      setAuthMode(false);
+      document.getElementById('accountNameInput').value = acct.displayName;
+      document.getElementById('accountPasswordInput').focus();
+    });
+    list.appendChild(chip);
+  });
+}
+
+async function openAuthenticatedShell(account) {
+  await initSession({ isGuest: false, savedAccount: account });
+  document.getElementById('authView').classList.add('hidden');
+  document.getElementById('appShell').classList.remove('hidden');
+  switchTab('chats');
 }
 
 // Event Wiring
-document.getElementById('googleSignInBtn').addEventListener('click', () => runGoogleSignInFlow(false));
+document.getElementById('modeRegisterBtn').addEventListener('click', () => setAuthMode(true));
+document.getElementById('modeLoginBtn').addEventListener('click', () => setAuthMode(false));
+
+document.getElementById('toggleAccountPasswordBtn').addEventListener('click', () => {
+  const pwInput = document.getElementById('accountPasswordInput');
+  pwInput.type = pwInput.type === 'password' ? 'text' : 'password';
+});
+
+document.getElementById('accountAuthForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  setAuthError('');
+  const nameInput = document.getElementById('accountNameInput');
+  const pwInput = document.getElementById('accountPasswordInput');
+  const submitBtn = document.getElementById('accountSubmitBtn');
+  if (!window.desktopPlatform) {
+    setAuthError('Las cuentas guardadas requieren el entorno de escritorio.');
+    return;
+  }
+  submitBtn.disabled = true;
+  try {
+    const payload = { name: nameInput.value, password: pwInput.value };
+    const res = authRegisterMode
+      ? await window.desktopPlatform.registerLocalAccount(payload)
+      : await window.desktopPlatform.loginLocalAccount(payload);
+    if (res && res.ok && res.account) {
+      pwInput.value = '';
+      await openAuthenticatedShell(res.account);
+    } else {
+      setAuthError((res && res.error) || 'No se pudo validar la cuenta.');
+    }
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
 
 document.getElementById('enterGuestBtn').addEventListener('click', async () => {
   setAuthError('');
@@ -1037,37 +1227,10 @@ document.getElementById('enterGuestBtn').addEventListener('click', async () => {
   switchTab('chats');
 });
 
-document.getElementById('toggleGoogleConfigBtn').addEventListener('click', async () => {
-  const drawer = document.getElementById('googleConfigDrawer');
-  drawer.classList.toggle('hidden');
-  if (!drawer.classList.contains('hidden') && window.desktopPlatform?.getGoogleOAuthConfig) {
-    const cfg = await window.desktopPlatform.getGoogleOAuthConfig();
-    document.getElementById('oauthClientIdInput').value = cfg.clientId || '';
-  }
-});
-
-document.getElementById('cancelGoogleConfigBtn').addEventListener('click', () => {
-  document.getElementById('googleConfigDrawer').classList.add('hidden');
-});
-
-document.getElementById('saveGoogleConfigBtn').addEventListener('click', async () => {
-  const clientId = document.getElementById('oauthClientIdInput').value.trim();
-  const firebaseApiKey = document.getElementById('oauthFirebaseKeyInput').value.trim();
-  if (!clientId) {
-    setAuthError('Ingresá un Google Desktop OAuth Client ID válido.');
-    return;
-  }
-  await window.desktopPlatform.saveGoogleOAuthConfig({ clientId, firebaseApiKey });
-  document.getElementById('googleConfigDrawer').classList.add('hidden');
-  await runGoogleSignInFlow(false);
-});
-
 document.querySelectorAll('.rail-btn[data-tab]').forEach((btn) => {
   btn.addEventListener('click', () => switchTab(btn.dataset.tab));
 });
 
-document.getElementById('topConnectGoogleBtn').addEventListener('click', () => runGoogleSignInFlow(true));
-document.getElementById('secConnectGoogleBtn').addEventListener('click', () => runGoogleSignInFlow(true));
 document.getElementById('railWipeBtn').addEventListener('click', wipeAndReturnToLogin);
 document.getElementById('topWipeBtn').addEventListener('click', wipeAndReturnToLogin);
 document.getElementById('secWipeBtn').addEventListener('click', wipeAndReturnToLogin);
@@ -1102,6 +1265,7 @@ document.getElementById('createChatConfirmBtn').addEventListener('click', () => 
   document.getElementById('newChatForm').classList.add('hidden');
   renderChatList();
   renderActiveChat();
+  persistCurrentAccountState();
 });
 
 document.getElementById('chatSearchInput').addEventListener('input', (e) => {
@@ -1223,6 +1387,7 @@ document.getElementById('publishReelBtn').addEventListener('click', () => {
   currentFeedIndex = 0;
   showReelsBanner('Video publicado en Reels / Shorts.');
   renderActiveReelOrAd();
+  persistCurrentAccountState();
 });
 
 document.getElementById('reelsOpenAdsBtn').addEventListener('click', () => {
@@ -1365,6 +1530,7 @@ document.getElementById('createAdCampaignBtn').addEventListener('click', () => {
       : `Campaña '${tier.label}' (${tier.priceLabel}) guardada como Pendiente de pago. Solo 24 horas es gratuita.`
   );
   renderMyAdsList();
+  persistCurrentAccountState();
 });
 
 document.getElementById('previewInReelsBtn').addEventListener('click', () => switchTab('reels'));
@@ -1401,6 +1567,7 @@ document.getElementById('aiSendBtn').addEventListener('click', () => {
   aiChatMessages.push({ role: 'assistant', text: generateLocalAiReply(text) });
   input.value = '';
   renderAiChatHistory();
+  persistCurrentAccountState();
 });
 
 document.getElementById('aiPromptInput').addEventListener('keydown', (e) => {
@@ -1567,7 +1734,55 @@ document.getElementById('toggleThemeBtn').addEventListener('click', () => {
   document.body.classList.toggle('light-theme');
 });
 
+document.getElementById('pushNotificationsToggle').addEventListener('change', async (e) => {
+  pushNotificationsEnabled = Boolean(e.target.checked);
+  syncNotificationSettingsUi();
+  await syncNotificationPreferenceToMain();
+  await persistCurrentAccountState();
+  showPushNotificationFeedback(
+    pushNotificationsEnabled
+      ? 'Notificaciones push habilitadas para mensajes nuevos.'
+      : 'Notificaciones push deshabilitadas.'
+  );
+});
+
+document.getElementById('testNotificationBtn').addEventListener('click', async () => {
+  const res = await notifyNewMessage({
+    chatId: activeChatId || 'vault_personal',
+    title: 'Facuedu.uy Mennseger',
+    body: 'Nuevo mensaje cifrado E2EE recibido (notificación push activa).',
+    force: true
+  });
+  if (res && res.shown) {
+    showPushNotificationFeedback('Notificación push enviada al escritorio.');
+  } else if (res && res.reason === 'disabled') {
+    showPushNotificationFeedback('Habilitá las notificaciones push primero.');
+  } else {
+    showPushNotificationFeedback('Notificación no soportada en este entorno.');
+  }
+});
+
 if (window.desktopPlatform) {
   document.getElementById('authPlatformInfo').textContent =
     `Edición Desktop · ${window.desktopPlatform.platform} (${window.desktopPlatform.arch})`;
+  if (typeof window.desktopPlatform.onNotificationClick === 'function') {
+    window.desktopPlatform.onNotificationClick((chatId) => {
+      if (!guestSession) return;
+      if (chatId && chats.some((c) => c.id === chatId)) {
+        activeChatId = chatId;
+        renderChatList();
+        renderActiveChat();
+      }
+      switchTab('chats');
+    });
+  }
+  (async () => {
+    await refreshSavedAccountsList();
+    if (typeof window.desktopPlatform.getActiveAccount === 'function') {
+      const active = await window.desktopPlatform.getActiveAccount();
+      if (active && active.uid) {
+        await openAuthenticatedShell(active);
+      }
+    }
+  })();
 }

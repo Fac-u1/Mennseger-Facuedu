@@ -8,6 +8,7 @@ import android.os.IBinder
 import android.util.Log
 import com.example.crypto.CryptoManager
 import com.example.data.repository.EphemeralGuestRepository
+import com.example.notifications.MessageNotificationManager
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -47,6 +48,7 @@ object GuestSessionController {
         if (current != null) {
             current.repository.wipeAllData()
             current.cryptoManager.wipeEphemeralKeys()
+            MessageNotificationManager.clearGuestPreference(current.uid)
             _activeSession.value = null
             Log.d(TAG, "Guest account wiped from memory: ${current.uid}")
         }

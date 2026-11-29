@@ -1,13 +1,29 @@
-const { app, BrowserWindow, clipboard, dialog, ipcMain, session, shell } = require('electron');
+const { app, BrowserWindow, Notification, clipboard, dialog, ipcMain, session, shell } = require('electron');
 const path = require('path');
 const { inspectZipArchive, extractZipInstaller } = require('./zipExtractor');
-const { loadOAuthConfig, saveOAuthConfig, signInWithGoogleDesktop } = require('./oauthGoogle');
+const {
+  listSavedAccounts,
+  getActiveAccount,
+  registerAccount,
+  loginAccount,
+  logoutAccount,
+  loadAccountState,
+  saveAccountState
+} = require('./accountStore');
 
 if (process.platform === 'win32') {
   app.setAppUserModelId('com.aistudio.facuedumennseger.kqzmxp');
 }
 
 let mainWindow = null;
+let pushNotificationsEnabled = true;
+
+function sanitizeNotificationText(raw, fallback, maxLen) {
+  const cleaned = String(raw || '')
+    .replace(/[\u0000-\u001F\u007F]/g, ' ')
+    .trim();
+  return (cleaned || fallback).slice(0, maxLen);
+}
 
 function createWindow() {
   mainWindow = new BrowserWindow({
@@ -30,7 +46,7 @@ function createWindow() {
   mainWindow.loadFile(path.join(__dirname, 'index.html'));
 
   session.defaultSession.setPermissionRequestHandler((_, permission, callback) => {
-    if (permission === 'media' || permission === 'clipboard-sanitized-write') {
+    if (permission === 'media' || permission === 'clipboard-sanitized-write' || permission === 'notifications') {
       callback(true);
     } else {
       callback(false);
@@ -70,31 +86,73 @@ ipcMain.handle('copy-text', (_, text) => {
   return false;
 });
 
-ipcMain.handle('get-google-oauth-config', () => {
-  const cfg = loadOAuthConfig(app.getPath('userData'));
+ipcMain.handle('list-local-accounts', () => {
+  return listSavedAccounts(app.getPath('userData'));
+});
+
+ipcMain.handle('get-active-account', () => {
+  return getActiveAccount(app.getPath('userData'));
+});
+
+ipcMain.handle('register-local-account', (_, payload) => {
+  return registerAccount(app.getPath('userData'), payload?.name, payload?.password);
+});
+
+ipcMain.handle('login-local-account', (_, payload) => {
+  return loginAccount(app.getPath('userData'), payload?.name, payload?.password);
+});
+
+ipcMain.handle('logout-local-account', () => {
+  return logoutAccount(app.getPath('userData'));
+});
+
+ipcMain.handle('load-account-state', (_, uid) => {
+  return loadAccountState(app.getPath('userData'), uid);
+});
+
+ipcMain.handle('save-account-state', (_, payload) => {
+  if (typeof payload?.state?.securitySettings?.pushNotificationsEnabled === 'boolean') {
+    pushNotificationsEnabled = payload.state.securitySettings.pushNotificationsEnabled;
+  }
+  return saveAccountState(app.getPath('userData'), payload?.uid, payload?.state);
+});
+
+ipcMain.handle('set-notification-preference', (_, payload) => {
+  pushNotificationsEnabled = Boolean(payload?.enabled);
   return {
-    configured: Boolean(cfg.clientId),
-    clientId: cfg.clientId,
-    hasFirebaseKey: Boolean(cfg.firebaseApiKey),
-    fromEnv: cfg.fromEnv
+    enabled: pushNotificationsEnabled,
+    supported: Notification.isSupported()
   };
 });
 
-ipcMain.handle('save-google-oauth-config', (_, payload) => {
-  const updated = saveOAuthConfig(app.getPath('userData'), payload || {});
-  return {
-    configured: Boolean(updated.clientId),
-    clientId: updated.clientId,
-    hasFirebaseKey: Boolean(updated.firebaseApiKey),
-    fromEnv: updated.fromEnv
-  };
-});
+ipcMain.handle('show-desktop-notification', (_, payload) => {
+  if (!pushNotificationsEnabled) {
+    return { shown: false, reason: 'disabled' };
+  }
+  if (!Notification.isSupported()) {
+    return { shown: false, reason: 'unsupported' };
+  }
+  const title = sanitizeNotificationText(payload?.title, 'Nuevo mensaje en Facuedu.uy Mennseger', 80);
+  const body = sanitizeNotificationText(payload?.body, 'Tenés un mensaje nuevo cifrado E2EE.', 160);
+  const chatId = typeof payload?.chatId === 'string' ? payload.chatId.slice(0, 64) : '';
 
-ipcMain.handle('sign-in-google', async () => {
-  return signInWithGoogleDesktop({
-    userDataDir: app.getPath('userData'),
-    openExternal: (url) => shell.openExternal(url)
+  const notif = new Notification({
+    title,
+    body,
+    icon: path.join(__dirname, 'build', 'icon.png'),
+    silent: false
   });
+  notif.on('click', () => {
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      if (mainWindow.isMinimized()) mainWindow.restore();
+      mainWindow.focus();
+      if (chatId) {
+        mainWindow.webContents.send('focus-chat-from-notification', chatId);
+      }
+    }
+  });
+  notif.show();
+  return { shown: true };
 });
 
 ipcMain.handle('inspect-zip-dialog', async (_, filterExtensions) => {

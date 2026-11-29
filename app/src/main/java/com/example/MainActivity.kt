@@ -67,21 +67,16 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
-import androidx.credentials.CredentialManager
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.example.ai.FacuAiService
-import com.example.auth.attemptAutoSignIn
-import com.example.auth.onGoogleSignInClicked
-import com.example.auth.safeAuthStateFlow
-import com.example.auth.safeCredentialManagerOrNull
-import com.example.auth.safeFirebaseAuthOrNull
-import com.example.auth.signOut
+import com.example.auth.LocalAccountManager
 import com.example.crypto.CryptoManager
 import com.example.data.model.BundledPromoAds
 import com.example.data.repository.MessengerDataSource
-import com.example.data.repository.MessengerRepository
+import com.example.data.repository.PersistentLocalRepository
 import com.example.media.SocialShareHelper
+import com.example.notifications.MessageNotificationManager
 import com.example.security.GuestCleanupService
 import com.example.security.GuestSessionController
 import com.example.security.configureAppCheck
@@ -101,7 +96,6 @@ import com.example.ui.viewmodel.AiStudioViewModel
 import com.example.ui.viewmodel.MessengerViewModel
 import com.example.ui.viewmodel.ReelsViewModel
 import com.example.ui.viewmodel.UiState
-import com.google.firebase.firestore.FirebaseFirestore
 
 private enum class MainTab(val label: String) {
     CHATS("Chats"),
@@ -137,11 +131,15 @@ class MainActivity : ComponentActivity() {
                     val pendingInvite = remember(intent?.data) {
                         runCatching { SocialShareHelper.parseE2eeInviteUri(intent?.data) }.getOrNull()
                     }
+                    val notificationChatId = remember(intent) {
+                        intent?.getStringExtra(MessageNotificationManager.EXTRA_CHAT_ID)
+                    }
                     AppNavigation(
                         isDarkTheme = isDarkTheme,
                         onToggleTheme = { isDarkTheme = it },
                         pendingInviteUid = pendingInvite?.uid,
-                        pendingInviteName = pendingInvite?.displayName
+                        pendingInviteName = pendingInvite?.displayName,
+                        notificationChatId = notificationChatId
                     )
                 }
             }
@@ -161,31 +159,17 @@ private fun AppNavigation(
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
     pendingInviteUid: String? = null,
-    pendingInviteName: String? = null
+    pendingInviteName: String? = null,
+    notificationChatId: String? = null
 ) {
     val context = LocalContext.current
-    val scope = rememberCoroutineScope()
-    val credentialManager = remember { safeCredentialManagerOrNull(context) }
-    val firebaseAuth = remember { safeFirebaseAuthOrNull(context) }
-    val currentUser by remember(firebaseAuth) { safeAuthStateFlow(context) }
-        .collectAsStateWithLifecycle(initialValue = firebaseAuth?.currentUser)
+    val localAccount by remember { LocalAccountManager.activeSessionFlow(context) }
+        .collectAsStateWithLifecycle()
     val guestSession by GuestSessionController.activeSession.collectAsStateWithLifecycle()
 
-    LaunchedEffect(firebaseAuth, credentialManager) {
-        if (firebaseAuth != null && firebaseAuth.currentUser == null && GuestSessionController.activeSession.value == null) {
-            attemptAutoSignIn(
-                context = context,
-                credentialManager = credentialManager,
-                onAuthSuccess = {},
-                onUnauthenticated = {},
-                scope = scope
-            )
-        }
-    }
-
-    // If a permanent Google user signs in, immediately wipe any temporary guest session
-    LaunchedEffect(currentUser?.uid) {
-        if (currentUser != null && GuestSessionController.activeSession.value != null) {
+    // If a saved Name+Password user signs in, immediately wipe any temporary guest session
+    LaunchedEffect(localAccount?.uid) {
+        if (localAccount != null && GuestSessionController.activeSession.value != null) {
             GuestSessionController.endAndWipeGuestSession(context)
         }
     }
@@ -193,7 +177,7 @@ private fun AppNavigation(
     // Bind GuestCleanupService while Guest Mode is active so task swipe/close deletes all guest data
     DisposableEffect(guestSession?.uid) {
         val active = guestSession
-        if (active != null && currentUser == null) {
+        if (active != null && localAccount == null) {
             val serviceIntent = Intent(context, GuestCleanupService::class.java)
             val connection = object : ServiceConnection {
                 override fun onServiceConnected(name: ComponentName?, service: IBinder?) = Unit
@@ -212,21 +196,19 @@ private fun AppNavigation(
         }
     }
 
-    val user = currentUser
+    val account = localAccount
     when {
-        user != null -> {
-            key(user.uid) {
-                val repo = remember(user.uid) {
-                    MessengerRepository(
-                        FirebaseFirestore.getInstance(context.getString(R.string.firestore_database_id))
-                    )
+        account != null -> {
+            key(account.uid) {
+                val repo = remember(account.uid) {
+                    PersistentLocalRepository(context, account.uid)
                 }
-                val crypto = remember(user.uid) { CryptoManager(context) }
+                val crypto = remember(account.uid) { CryptoManager(context) }
                 AuthenticatedMessengerShell(
-                    uid = user.uid,
-                    displayName = user.displayName ?: "Usuario Facuedu",
-                    email = user.email,
-                    photoUrl = user.photoUrl?.toString(),
+                    uid = account.uid,
+                    displayName = account.displayName,
+                    email = "Cuenta guardada en dispositivo",
+                    photoUrl = null,
                     repository = repo,
                     cryptoManager = crypto,
                     isGuestMode = false,
@@ -234,9 +216,9 @@ private fun AppNavigation(
                     onToggleTheme = onToggleTheme,
                     pendingInviteUid = pendingInviteUid,
                     pendingInviteName = pendingInviteName,
-                    onConnectGoogle = null,
+                    notificationChatId = notificationChatId,
                     onSignOut = {
-                        signOut(credentialManager = credentialManager, scope = scope)
+                        LocalAccountManager.logout(context)
                     }
                 )
             }
@@ -257,19 +239,7 @@ private fun AppNavigation(
                     onToggleTheme = onToggleTheme,
                     pendingInviteUid = pendingInviteUid,
                     pendingInviteName = pendingInviteName,
-                    onConnectGoogle = {
-                        onGoogleSignInClicked(
-                            context = context,
-                            credentialManager = credentialManager,
-                            onAuthSuccess = {
-                                GuestSessionController.endAndWipeGuestSession(context)
-                            },
-                            onAuthError = { msg ->
-                                android.widget.Toast.makeText(context, msg, android.widget.Toast.LENGTH_LONG).show()
-                            },
-                            scope = scope
-                        )
-                    },
+                    notificationChatId = notificationChatId,
                     onSignOut = {
                         GuestSessionController.endAndWipeGuestSession(context)
                     }
@@ -301,7 +271,7 @@ private fun AuthenticatedMessengerShell(
     onToggleTheme: (Boolean) -> Unit,
     pendingInviteUid: String?,
     pendingInviteName: String?,
-    onConnectGoogle: (() -> Unit)?,
+    notificationChatId: String?,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
@@ -373,6 +343,46 @@ private fun AuthenticatedMessengerShell(
                 contactUid = pendingInviteUid,
                 aliasName = pendingInviteName.orEmpty().ifBlank { "Contacto E2EE" }
             )
+        }
+    }
+
+    LaunchedEffect(notificationChatId, uid) {
+        if (!notificationChatId.isNullOrBlank() && notificationChatId != "test_preview") {
+            messengerViewModel.selectChat(notificationChatId)
+            currentTab = MainTab.CHATS
+        }
+    }
+
+    var baselineChatsLoaded by remember(uid) { mutableStateOf(false) }
+    val seenChatTimestamps = remember(uid) { mutableMapOf<String, Long>() }
+
+    LaunchedEffect(chatsState, uid) {
+        val list = (chatsState as? UiState.Success)?.data ?: return@LaunchedEffect
+        if (!baselineChatsLoaded) {
+            list.forEach { item ->
+                val ts = item.chat.updatedAt?.seconds ?: 0L
+                seenChatTimestamps[item.chat.id] = ts
+            }
+            baselineChatsLoaded = true
+        } else {
+            list.forEach { item ->
+                val ts = item.chat.updatedAt?.seconds ?: 0L
+                val prev = seenChatTimestamps[item.chat.id] ?: 0L
+                if (ts > prev) {
+                    seenChatTimestamps[item.chat.id] = ts
+                    val isCurrentlyViewing = currentTab == MainTab.CHATS && selectedChatId == item.chat.id
+                    if (!isCurrentlyViewing) {
+                        MessageNotificationManager.notifyNewMessage(
+                            context = context,
+                            uid = uid,
+                            isGuestMode = isGuestMode,
+                            senderName = item.chat.title,
+                            messagePreview = item.lastPreviewPlaintext,
+                            chatId = item.chat.id
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -464,8 +474,7 @@ private fun AuthenticatedMessengerShell(
                 ) {
                     if (isGuestMode) {
                         GuestModeBanner(
-                            onWipeAndExit = onSignOut,
-                            onConnectGoogle = onConnectGoogle
+                            onWipeAndExit = onSignOut
                         )
                     }
 
@@ -659,7 +668,6 @@ private fun AuthenticatedMessengerShell(
                                             onToggleTheme = onToggleTheme,
                                             onSignOut = onSignOut,
                                             isGuestMode = isGuestMode,
-                                            onConnectGoogle = onConnectGoogle,
                                             onOpenAdsSettings = { showAdsSettings = true }
                                         )
                                     }
@@ -675,8 +683,7 @@ private fun AuthenticatedMessengerShell(
 
 @Composable
 private fun GuestModeBanner(
-    onWipeAndExit: () -> Unit,
-    onConnectGoogle: (() -> Unit)?
+    onWipeAndExit: () -> Unit
 ) {
     Surface(
         color = MaterialTheme.colorScheme.tertiaryContainer,
@@ -710,22 +717,15 @@ private fun GuestModeBanner(
                     overflow = TextOverflow.Ellipsis
                 )
             }
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                if (onConnectGoogle != null) {
-                    TextButton(onClick = onConnectGoogle) {
-                        Text("Google", style = MaterialTheme.typography.labelMedium)
-                    }
-                }
-                TextButton(
-                    onClick = onWipeAndExit,
-                    modifier = Modifier.testTag("guest_wipe_exit_button")
-                ) {
-                    Text(
-                        text = "Borrar",
-                        color = MaterialTheme.colorScheme.error,
-                        style = MaterialTheme.typography.labelMedium
-                    )
-                }
+            TextButton(
+                onClick = onWipeAndExit,
+                modifier = Modifier.testTag("guest_wipe_exit_button")
+            ) {
+                Text(
+                    text = "Borrar",
+                    color = MaterialTheme.colorScheme.error,
+                    style = MaterialTheme.typography.labelMedium
+                )
             }
         }
     }
