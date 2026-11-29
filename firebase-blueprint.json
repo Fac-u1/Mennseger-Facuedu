@@ -123,6 +123,48 @@
         "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." }
       },
       "required": ["userId", "role", "mode", "text", "modelUsed", "createdAt"]
+    },
+    "ShortReel": {
+      "title": "ShortReel",
+      "description": "Vertical Reels/Shorts video or AI-generated clip.",
+      "type": "object",
+      "properties": {
+        "authorId": { "type": "string", "description": "Creator Firebase UID." },
+        "authorName": { "type": "string", "description": "Creator display name." },
+        "title": { "type": "string", "description": "Short video title." },
+        "caption": { "type": "string", "description": "Short caption or description." },
+        "sourceType": { "type": "string", "enum": ["user_video", "ai_generated"], "description": "Origin of the short reel." },
+        "mediaUri": { "type": "string", "description": "Video URI or cache reference." },
+        "previewImageBase64": { "type": "string", "description": "Compressed keyframe JPEG thumbnail in Base64." },
+        "aiModelUsed": { "type": "string", "description": "Gemini model used for AI-generated reels." },
+        "aiPrompt": { "type": "string", "description": "Prompt used to generate the AI reel." },
+        "likeCount": { "type": "integer", "description": "Total like count." },
+        "aiAutoSpawned": { "type": "boolean", "description": "True if spawned automatically by AI feed." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." }
+      },
+      "required": ["authorId", "authorName", "title", "sourceType", "likeCount", "aiAutoSpawned", "createdAt"]
+    },
+    "SponsoredAd": {
+      "title": "SponsoredAd",
+      "description": "User-submitted ad campaign for the Reels feed (24h free or paid multi-day/monthly tiers).",
+      "type": "object",
+      "properties": {
+        "ownerId": { "type": "string", "description": "Advertiser Firebase UID." },
+        "advertiserName": { "type": "string", "description": "Advertiser display name." },
+        "headline": { "type": "string", "description": "Ad headline." },
+        "bodyText": { "type": "string", "description": "Ad body copy." },
+        "ctaLabel": { "type": "string", "description": "Call-to-action button text." },
+        "targetUrl": { "type": "string", "description": "Optional external HTTPS or app deep link." },
+        "durationTier": { "type": "string", "enum": ["24_hours", "3_days", "5_days", "7_days", "1_month"], "description": "Selected duration tier." },
+        "durationHours": { "type": "integer", "description": "Campaign duration in hours." },
+        "priceCents": { "type": "integer", "description": "Plan price in USD cents (0 for 24h free)." },
+        "billingStatus": { "type": "string", "enum": ["free_active", "pending_payment", "paused", "expired"], "description": "Campaign billing and active state." },
+        "previewImageBase64": { "type": "string", "description": "Optional ad creative image in Base64." },
+        "expiresAtMillis": { "type": "integer", "description": "UTC epoch ms when 24h free ad expires (0 if pending payment)." },
+        "impressions": { "type": "integer", "description": "Total feed impressions." },
+        "createdAt": { "type": "string", "format": "date-time", "description": "Creation server timestamp." }
+      },
+      "required": ["ownerId", "advertiserName", "headline", "bodyText", "ctaLabel", "durationTier", "durationHours", "priceCents", "billingStatus", "expiresAtMillis", "impressions", "createdAt"]
     }
   },
   "firestore": {
@@ -153,6 +195,14 @@
     "/users/{userId}/aiTurns/{turnId}": {
       "schema": { "$ref": "#/entities/AiAssistantTurn" },
       "description": "User's FacuIA multimodal assistant history."
+    },
+    "/shortReels/{reelId}": {
+      "schema": { "$ref": "#/entities/ShortReel" },
+      "description": "Vertical Reels/Shorts feed entries (user videos and AI-generated clips)."
+    },
+    "/sponsoredAds/{adId}": {
+      "schema": { "$ref": "#/entities/SponsoredAd" },
+      "description": "Promoted Reels ads configured from Settings (24h free, 3d/5d/7d/1m paid)."
     }
   }
 }

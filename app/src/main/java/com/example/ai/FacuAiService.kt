@@ -2,6 +2,8 @@ package com.example.ai
 
 import android.content.Context
 import android.graphics.Bitmap
+import android.net.Uri
+import android.util.Base64
 import android.util.Log
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
@@ -13,6 +15,7 @@ import com.google.firebase.ai.type.ImagePart
 import com.google.firebase.ai.type.ImageSize
 import com.google.firebase.ai.type.InlineDataPart
 import com.google.firebase.ai.type.ResponseModality
+import com.google.firebase.ai.type.Schema
 import com.google.firebase.ai.type.TextPart
 import com.google.firebase.ai.type.content
 import com.google.firebase.ai.type.generationConfig
@@ -20,6 +23,8 @@ import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.withTimeout
+import org.json.JSONObject
+import java.io.ByteArrayOutputStream
 import java.io.File
 import java.util.UUID
 
@@ -55,6 +60,15 @@ data class GeneratedVideoResult(
     val notes: String
 )
 
+data class GeneratedAiShortResult(
+    val title: String,
+    val caption: String,
+    val promptUsed: String,
+    val mediaUri: String,
+    val previewImageBase64: String,
+    val aiModelUsed: String
+)
+
 class FacuAiService(private val context: Context) {
 
     private val systemPrompt = content {
@@ -84,6 +98,24 @@ class FacuAiService(private val context: Context) {
         Firebase.ai.generativeModel(
             modelName = ChatModelTier.DEEP.modelId,
             systemInstruction = systemPrompt
+        )
+    }
+
+    private val shortConceptModel: GenerativeModel by lazy {
+        val conceptSchema = Schema.obj(
+            properties = mapOf(
+                "title" to Schema.string(description = "Título atractivo y corto en español (máximo 60 caracteres)"),
+                "caption" to Schema.string(description = "Descripción breve y creativa con 2 hashtags en español"),
+                "visualPrompt" to Schema.string(description = "Detailed vertical 9:16 cinematic scene prompt in English"),
+                "motionPrompt" to Schema.string(description = "Smooth camera pan/zoom motion prompt in English")
+            )
+        )
+        Firebase.ai.generativeModel(
+            modelName = ChatModelTier.FAST.modelId,
+            generationConfig = generationConfig {
+                responseMimeType = "application/json"
+                responseSchema = conceptSchema
+            }
         )
     }
 
@@ -309,5 +341,81 @@ class FacuAiService(private val context: Context) {
                 )
             }
         }
+    }
+
+    suspend fun generateAutonomousAiShort(customPrompt: String? = null): GeneratedAiShortResult {
+        val conceptJson = withTimeout(45_000L) {
+            val seedHint = customPrompt?.trim()?.takeIf { it.isNotBlank() }
+            val promptInstruction = if (seedHint != null) {
+                "Crea un concepto visual vertical 9:16 para un Reel/Short basado en esta idea del usuario: '$seedHint'. " +
+                    "Genera un título corto en español, una descripción breve en español y prompts cinematográficos en inglés."
+            } else {
+                "Inventa de cero un concepto sorprendente, artístico y viral para un Short vertical 9:16 " +
+                    "(puede ser ciencia ficción, naturaleza surrealista, arquitectura futurista, humor visual, café lo-fi o arte digital; semilla=${System.currentTimeMillis() % 10000}). " +
+                    "Devuelve título y descripción en español y prompts detallados en inglés."
+            }
+            val response = shortConceptModel.generateContent(promptInstruction)
+            val rawJson = response.text?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?: throw IllegalStateException("No se pudo idear el concepto del Short IA.")
+            JSONObject(rawJson)
+        }
+
+        val title = conceptJson.optString("title", "Short Sorpresa FacuIA").take(110).ifBlank { "Short Sorpresa FacuIA" }
+        val caption = conceptJson.optString("caption", "Creado espontáneamente con IA #FacuIA #Shorts").take(450)
+        val visualPrompt = conceptJson.optString("visualPrompt", "Cinematic futuristic glowing neon cityscape vertical 9:16 ultra detailed")
+        val motionPrompt = conceptJson.optString("motionPrompt", "Slow dramatic vertical camera tilt and gentle atmospheric light drift")
+
+        val baseFrame = generateOrEditImage(
+            prompt = visualPrompt,
+            aspectRatio = AspectRatio.PORTRAIT_9x16
+        )
+
+        val videoResult = try {
+            animateImageToVideo(
+                sourceBitmap = baseFrame,
+                motionPrompt = motionPrompt,
+                aspectRatioLabel = "9:16"
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (err: Exception) {
+            Log.w(TAG, "animateImageToVideo fallback to animated 9:16 frame for Reel", err)
+            null
+        }
+
+        val previewBitmap = videoResult?.previewBitmap ?: baseFrame
+        val mediaUri = videoResult?.file?.let { Uri.fromFile(it).toString() }.orEmpty()
+        val modelUsed = videoResult?.modelUsed ?: "gemini-nano-banana-2.1"
+        val previewBase64 = encodeBitmapForFirestore(previewBitmap)
+
+        return GeneratedAiShortResult(
+            title = title,
+            caption = caption,
+            promptUsed = (customPrompt?.trim()?.takeIf { it.isNotBlank() } ?: visualPrompt).take(480),
+            mediaUri = mediaUri,
+            previewImageBase64 = previewBase64,
+            aiModelUsed = modelUsed
+        )
+    }
+
+    private fun encodeBitmapForFirestore(bitmap: Bitmap): String {
+        val maxDim = 720
+        val scale = minOf(1f, maxDim.toFloat() / maxOf(bitmap.width, bitmap.height).coerceAtLeast(1))
+        val targetW = (bitmap.width * scale).toInt().coerceAtLeast(1)
+        val targetH = (bitmap.height * scale).toInt().coerceAtLeast(1)
+        val resized = if (scale < 1f) Bitmap.createScaledBitmap(bitmap, targetW, targetH, true) else bitmap
+
+        val stream = ByteArrayOutputStream()
+        var quality = 76
+        var encoded = ""
+        while (quality >= 35) {
+            stream.reset()
+            resized.compress(Bitmap.CompressFormat.JPEG, quality, stream)
+            encoded = Base64.encodeToString(stream.toByteArray(), Base64.NO_WRAP)
+            if (encoded.length <= 220_000) break
+            quality -= 15
+        }
+        return encoded
     }
 }

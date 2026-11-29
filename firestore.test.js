@@ -186,3 +186,129 @@ test("FacuIA turns are strictly user-scoped and append-only", async () => {
     })
   );
 });
+
+test("ShortReels: signed-in feed access, owner delete, and safe like +1 increments", async () => {
+  const unauthDb = testEnv.unauthenticatedContext().firestore();
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+
+  await assertFails(unauthDb.collection("shortReels").get());
+
+  const reelRef = aliceDb.collection("shortReels").doc("reel_1");
+  await assertSucceeds(
+    reelRef.set({
+      authorId: ALICE_UID,
+      authorName: "Alice",
+      title: "Atardecer Futurista IA",
+      caption: "Generado automáticamente",
+      sourceType: "ai_generated",
+      aiModelUsed: "gemini-omni-1.2-flash",
+      likeCount: 0,
+      aiAutoSpawned: true,
+      createdAt: nowTs(),
+    })
+  );
+
+  // Bob can read Reels feed and increment likeCount by +1
+  await assertSucceeds(bobDb.collection("shortReels").get());
+  await assertSucceeds(
+    bobDb.collection("shortReels").doc("reel_1").update({ likeCount: 1 })
+  );
+
+  // Bob cannot jump likeCount by +50 or delete Alice's reel
+  await assertFails(
+    bobDb.collection("shortReels").doc("reel_1").update({ likeCount: 50 })
+  );
+  await assertFails(bobDb.collection("shortReels").doc("reel_1").delete());
+
+  // Owner Alice can delete her reel
+  await assertSucceeds(reelRef.delete());
+});
+
+test("SponsoredAds: 24h free activates immediately, 3d/5d/7d/1m require payment and cannot bypass billingStatus", async () => {
+  const aliceDb = testEnv.authenticatedContext(ALICE_UID).firestore();
+  const bobDb = testEnv.authenticatedContext(BOB_UID).firestore();
+  const futureExpiry = Date.now() + 24 * 60 * 60 * 1000;
+
+  // 24h free ad succeeds as free_active
+  await assertSucceeds(
+    aliceDb.collection("sponsoredAds").doc("ad_24h_free").set({
+      ownerId: ALICE_UID,
+      advertiserName: "Alice Studio",
+      headline: "Promo 24h Gratis",
+      bodyText: "Descubrí nuestros cursos online",
+      ctaLabel: "Ver más",
+      targetUrl: "https://facuedu.uy",
+      durationTier: "24_hours",
+      durationHours: 24,
+      priceCents: 0,
+      billingStatus: "free_active",
+      expiresAtMillis: futureExpiry,
+      impressions: 0,
+      createdAt: nowTs(),
+    })
+  );
+
+  // Attempting to create 3_days or 1_month as free_active or $0 MUST FAIL
+  await assertFails(
+    aliceDb.collection("sponsoredAds").doc("ad_fraud_free").set({
+      ownerId: ALICE_UID,
+      advertiserName: "Alice Studio",
+      headline: "Intento gratis 3 dias",
+      bodyText: "No debería poder activarse sin pago",
+      ctaLabel: "Ver más",
+      durationTier: "3_days",
+      durationHours: 72,
+      priceCents: 0,
+      billingStatus: "free_active",
+      expiresAtMillis: futureExpiry,
+      impressions: 0,
+      createdAt: nowTs(),
+    })
+  );
+
+  await assertFails(
+    aliceDb.collection("sponsoredAds").doc("ad_fraud_active").set({
+      ownerId: ALICE_UID,
+      advertiserName: "Alice Studio",
+      headline: "Intento activar 1 mes sin pagar",
+      bodyText: "Debe quedar pending_payment",
+      ctaLabel: "Ver más",
+      durationTier: "1_month",
+      durationHours: 720,
+      priceCents: 1499,
+      billingStatus: "free_active",
+      expiresAtMillis: futureExpiry,
+      impressions: 0,
+      createdAt: nowTs(),
+    })
+  );
+
+  // Legitimate 7_days paid tier is saved with pending_payment
+  await assertSucceeds(
+    aliceDb.collection("sponsoredAds").doc("ad_7d_paid").set({
+      ownerId: ALICE_UID,
+      advertiserName: "Alice Studio",
+      headline: "Campaña 7 días",
+      bodyText: "Requiere pago para activarse",
+      ctaLabel: "Visitar",
+      durationTier: "7_days",
+      durationHours: 168,
+      priceCents: 599,
+      billingStatus: "pending_payment",
+      expiresAtMillis: 0,
+      impressions: 0,
+      createdAt: nowTs(),
+    })
+  );
+
+  // Aligned queries: Bob can list active feed ads, cannot read Alice's pending_payment ad
+  await assertSucceeds(
+    bobDb.collection("sponsoredAds").where("billingStatus", "==", "free_active").get()
+  );
+  await assertFails(bobDb.collection("sponsoredAds").doc("ad_7d_paid").get());
+  await assertSucceeds(
+    aliceDb.collection("sponsoredAds").where("ownerId", "==", ALICE_UID).get()
+  );
+});
+

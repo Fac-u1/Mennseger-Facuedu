@@ -4,11 +4,14 @@ import android.content.Context
 import com.example.R
 import com.example.data.firestore.OperationType
 import com.example.data.firestore.handleFirestoreError
+import com.example.data.model.AdDurationTier
 import com.example.data.model.AiAssistantTurn
 import com.example.data.model.DirectoryCard
 import com.example.data.model.EncryptedChat
 import com.example.data.model.EncryptedMessage
 import com.example.data.model.SavedContact
+import com.example.data.model.ShortReel
+import com.example.data.model.SponsoredAd
 import com.example.data.model.UserProfile
 import com.example.data.model.VideoCallSession
 import com.google.firebase.Firebase
@@ -415,6 +418,187 @@ class MessengerRepository(
     }.onFailure { e ->
         if (e is CancellationException) throw e
         handleFirestoreError(e, OperationType.CREATE, "users/aiTurns")
+    }
+
+    override fun observeShortReels(): Flow<List<ShortReel>> = flow {
+        val uid = requireUserId()
+        val path = "shortReels"
+        emitAll(
+            db.collection(path)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(ShortReel::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    override suspend fun publishShortReel(
+        authorName: String,
+        title: String,
+        caption: String,
+        sourceType: String,
+        mediaUri: String,
+        previewImageBase64: String,
+        aiModelUsed: String,
+        aiPrompt: String,
+        aiAutoSpawned: Boolean
+    ): Result<String> = runCatching {
+        val uid = requireUserId()
+        val reelId = UUID.randomUUID().toString()
+        val safeSource = if (sourceType == "ai_generated") "ai_generated" else "user_video"
+        val payload = buildMap<String, Any> {
+            put("authorId", uid)
+            put("authorName", authorName.trim().ifBlank { "Creador Facuedu" }.take(80))
+            put("title", title.trim().ifBlank { "Short en Facuedu" }.take(120))
+            if (caption.isNotBlank()) put("caption", caption.trim().take(500))
+            put("sourceType", safeSource)
+            if (mediaUri.isNotBlank()) put("mediaUri", mediaUri.take(2000))
+            if (previewImageBase64.isNotBlank()) put("previewImageBase64", previewImageBase64.take(350000))
+            if (aiModelUsed.isNotBlank()) put("aiModelUsed", aiModelUsed.take(80))
+            if (aiPrompt.isNotBlank()) put("aiPrompt", aiPrompt.take(500))
+            put("likeCount", 0L)
+            put("aiAutoSpawned", aiAutoSpawned)
+            put("createdAt", FieldValue.serverTimestamp())
+        }
+        db.collection("shortReels").document(reelId).set(payload).await()
+        reelId
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
+        handleFirestoreError(e, OperationType.CREATE, "shortReels")
+    }
+
+    override suspend fun likeShortReel(reelId: String): Result<Unit> = runCatching {
+        requireUserId()
+        db.collection("shortReels").document(reelId)
+            .update("likeCount", FieldValue.increment(1L))
+            .await()
+        Unit
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
+        handleFirestoreError(e, OperationType.UPDATE, "shortReels/$reelId")
+    }
+
+    override suspend fun deleteShortReel(reelId: String): Result<Unit> = runCatching {
+        requireUserId()
+        db.collection("shortReels").document(reelId).delete().await()
+        Unit
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
+        handleFirestoreError(e, OperationType.DELETE, "shortReels/$reelId")
+    }
+
+    override fun observeActiveFeedAds(): Flow<List<SponsoredAd>> = flow {
+        val uid = requireUserId()
+        val path = "sponsoredAds"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("billingStatus", "free_active")
+                .snapshots()
+                .map { snapshot ->
+                    val now = System.currentTimeMillis()
+                    snapshot.toObjects(SponsoredAd::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .filter { it.expiresAtMillis == 0L || it.expiresAtMillis > now }
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, uid)
+                    throw error
+                }
+        )
+    }
+
+    override fun observeMyAds(userId: String): Flow<List<SponsoredAd>> = flow {
+        val path = "sponsoredAds"
+        emitAll(
+            db.collection(path)
+                .whereEqualTo("ownerId", userId)
+                .snapshots()
+                .map { snapshot ->
+                    snapshot.toObjects(SponsoredAd::class.java, DocumentSnapshot.ServerTimestampBehavior.ESTIMATE)
+                        .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+                }
+                .catch { error ->
+                    logStreamError(error, OperationType.LIST, path, userId)
+                    throw error
+                }
+        )
+    }
+
+    override suspend fun createSponsoredAd(
+        advertiserName: String,
+        headline: String,
+        bodyText: String,
+        ctaLabel: String,
+        targetUrl: String,
+        tier: AdDurationTier,
+        previewImageBase64: String
+    ): Result<String> = runCatching {
+        val uid = requireUserId()
+        val adId = UUID.randomUUID().toString()
+        val isFree24h = tier == AdDurationTier.HOURS_24
+        val billingStatus = if (isFree24h) "free_active" else "pending_payment"
+        val expiresAtMillis = if (isFree24h) {
+            System.currentTimeMillis() + 24L * 60L * 60L * 1000L
+        } else {
+            0L
+        }
+        val payload = buildMap<String, Any> {
+            put("ownerId", uid)
+            put("advertiserName", advertiserName.trim().ifBlank { "Anunciante" }.take(80))
+            put("headline", headline.trim().ifBlank { "Anuncio en Reels" }.take(100))
+            put("bodyText", bodyText.trim().ifBlank { "Conoce más en Facuedu.uy Mennseger" }.take(300))
+            put("ctaLabel", ctaLabel.trim().ifBlank { "Ver más" }.take(40))
+            if (targetUrl.isNotBlank()) put("targetUrl", targetUrl.trim().take(500))
+            put("durationTier", tier.wireId)
+            put("durationHours", tier.durationHours)
+            put("priceCents", tier.priceCents)
+            put("billingStatus", billingStatus)
+            if (previewImageBase64.isNotBlank()) put("previewImageBase64", previewImageBase64.take(350000))
+            put("expiresAtMillis", expiresAtMillis)
+            put("impressions", 0L)
+            put("createdAt", FieldValue.serverTimestamp())
+        }
+        db.collection("sponsoredAds").document(adId).set(payload).await()
+        adId
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
+        handleFirestoreError(e, OperationType.CREATE, "sponsoredAds")
+    }
+
+    override suspend fun updateAdBillingStatus(adId: String, newStatus: String): Result<Unit> = runCatching {
+        requireUserId()
+        db.collection("sponsoredAds").document(adId)
+            .update("billingStatus", newStatus)
+            .await()
+        Unit
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
+        handleFirestoreError(e, OperationType.UPDATE, "sponsoredAds/$adId")
+    }
+
+    override suspend fun recordAdImpression(adId: String): Result<Unit> = runCatching {
+        requireUserId()
+        db.collection("sponsoredAds").document(adId)
+            .update("impressions", FieldValue.increment(1L))
+            .await()
+        Unit
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
+        handleFirestoreError(e, OperationType.UPDATE, "sponsoredAds/$adId")
+    }
+
+    override suspend fun deleteSponsoredAd(adId: String): Result<Unit> = runCatching {
+        requireUserId()
+        db.collection("sponsoredAds").document(adId).delete().await()
+        Unit
+    }.onFailure { e ->
+        if (e is CancellationException) throw e
+        handleFirestoreError(e, OperationType.DELETE, "sponsoredAds/$adId")
     }
 
     private fun logStreamError(

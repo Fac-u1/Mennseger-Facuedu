@@ -1,10 +1,13 @@
 package com.example.data.repository
 
+import com.example.data.model.AdDurationTier
 import com.example.data.model.AiAssistantTurn
 import com.example.data.model.DirectoryCard
 import com.example.data.model.EncryptedChat
 import com.example.data.model.EncryptedMessage
 import com.example.data.model.SavedContact
+import com.example.data.model.ShortReel
+import com.example.data.model.SponsoredAd
 import com.example.data.model.UserProfile
 import com.example.data.model.VideoCallSession
 import kotlinx.coroutines.flow.Flow
@@ -89,4 +92,42 @@ interface MessengerDataSource {
         modelUsed: String,
         mediaSummary: String = ""
     ): Result<String>
+
+    fun observeShortReels(): Flow<List<ShortReel>>
+
+    suspend fun publishShortReel(
+        authorName: String,
+        title: String,
+        caption: String,
+        sourceType: String,
+        mediaUri: String = "",
+        previewImageBase64: String = "",
+        aiModelUsed: String = "",
+        aiPrompt: String = "",
+        aiAutoSpawned: Boolean = false
+    ): Result<String>
+
+    suspend fun likeShortReel(reelId: String): Result<Unit>
+
+    suspend fun deleteShortReel(reelId: String): Result<Unit>
+
+    fun observeActiveFeedAds(): Flow<List<SponsoredAd>>
+
+    fun observeMyAds(userId: String): Flow<List<SponsoredAd>>
+
+    suspend fun createSponsoredAd(
+        advertiserName: String,
+        headline: String,
+        bodyText: String,
+        ctaLabel: String,
+        targetUrl: String,
+        tier: AdDurationTier,
+        previewImageBase64: String = ""
+    ): Result<String>
+
+    suspend fun updateAdBillingStatus(adId: String, newStatus: String): Result<Unit>
+
+    suspend fun recordAdImpression(adId: String): Result<Unit>
+
+    suspend fun deleteSponsoredAd(adId: String): Result<Unit>
 }

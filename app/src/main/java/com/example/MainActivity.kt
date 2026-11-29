@@ -31,10 +31,12 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Videocam
 import androidx.compose.material.icons.outlined.AutoAwesome
 import androidx.compose.material.icons.outlined.Download
+import androidx.compose.material.icons.outlined.Movie
 import androidx.compose.material.icons.outlined.Security
 import androidx.compose.material.icons.outlined.Videocam
 import androidx.compose.material3.Icon
@@ -80,6 +82,7 @@ import com.example.media.SocialShareHelper
 import com.example.security.GuestCleanupService
 import com.example.security.GuestSessionController
 import com.example.security.configureAppCheck
+import com.example.ui.screens.AdsSettingsScreen
 import com.example.ui.screens.AiStudioScreen
 import com.example.ui.screens.AuthScreen
 import com.example.ui.screens.BuildsPortalScreen
@@ -87,11 +90,13 @@ import com.example.ui.screens.CallsHistoryScreen
 import com.example.ui.screens.ChatDetailScreen
 import com.example.ui.screens.ChatsListScreen
 import com.example.ui.screens.DownloadScreen
+import com.example.ui.screens.ReelsScreen
 import com.example.ui.screens.SecurityProfileScreen
 import com.example.ui.screens.VideoCallScreen
 import com.example.ui.theme.FacueduMessengerTheme
 import com.example.ui.viewmodel.AiStudioViewModel
 import com.example.ui.viewmodel.MessengerViewModel
+import com.example.ui.viewmodel.ReelsViewModel
 import com.example.ui.viewmodel.UiState
 import com.google.firebase.Firebase
 import com.google.firebase.auth.auth
@@ -99,10 +104,11 @@ import com.google.firebase.firestore.FirebaseFirestore
 
 private enum class MainTab(val label: String) {
     CHATS("Chats"),
-    CALLS("Llamadas"),
+    REELS("Reels"),
+    CALLS("Llamar"),
     FACU_IA("FacuIA"),
-    DOWNLOAD("Descargar"),
-    SECURITY("Seguridad")
+    DOWNLOAD("Bajar"),
+    SECURITY("Config")
 }
 
 class MainActivity : ComponentActivity() {
@@ -324,6 +330,19 @@ private fun AuthenticatedMessengerShell(
         }
     )
 
+    val reelsViewModel: ReelsViewModel = viewModel(
+        key = "reels_$uid",
+        factory = remember(uid, repository, displayName) {
+            ReelsViewModel.provideFactory(
+                appContext = context.applicationContext,
+                repository = repository,
+                aiService = FacuAiService(context.applicationContext),
+                currentUserId = uid,
+                currentUserName = displayName
+            )
+        }
+    )
+
     val chatsState by messengerViewModel.chatsState.collectAsStateWithLifecycle()
     val contactsState by messengerViewModel.contactsState.collectAsStateWithLifecycle()
     val callsState by messengerViewModel.callsState.collectAsStateWithLifecycle()
@@ -338,6 +357,7 @@ private fun AuthenticatedMessengerShell(
 
     var currentTab by rememberSaveable { mutableStateOf(MainTab.CHATS) }
     var showHiddenBuildsPortal by rememberSaveable { mutableStateOf(false) }
+    var showAdsSettings by rememberSaveable { mutableStateOf(false) }
     val snackbarHostState = remember { SnackbarHostState() }
     var handledInviteUid by rememberSaveable { mutableStateOf<String?>(null) }
 
@@ -422,6 +442,9 @@ private fun AuthenticatedMessengerShell(
                                         if (tab != MainTab.DOWNLOAD) {
                                             showHiddenBuildsPortal = false
                                         }
+                                        if (tab != MainTab.SECURITY) {
+                                            showAdsSettings = false
+                                        }
                                     },
                                     icon = { TabIcon(tab = tab, selected = selected) },
                                     label = { Text(tab.label, maxLines = 1, softWrap = false) },
@@ -463,6 +486,9 @@ private fun AuthenticatedMessengerShell(
                                             currentTab = tab
                                             if (tab != MainTab.DOWNLOAD) {
                                                 showHiddenBuildsPortal = false
+                                            }
+                                            if (tab != MainTab.SECURITY) {
+                                                showAdsSettings = false
                                             }
                                         },
                                         icon = { TabIcon(tab = tab, selected = selected) },
@@ -541,6 +567,15 @@ private fun AuthenticatedMessengerShell(
                                     }
                                 }
 
+                                MainTab.REELS -> ReelsScreen(
+                                    viewModel = reelsViewModel,
+                                    currentUserId = uid,
+                                    onOpenAdsSettings = {
+                                        currentTab = MainTab.SECURITY
+                                        showAdsSettings = true
+                                    }
+                                )
+
                                 MainTab.CALLS -> CallsHistoryScreen(
                                     callsState = callsState,
                                     chats = chatsList,
@@ -588,19 +623,31 @@ private fun AuthenticatedMessengerShell(
                                     }
                                 }
 
-                                MainTab.SECURITY -> SecurityProfileScreen(
-                                    uid = uid,
-                                    displayName = displayName,
-                                    email = email,
-                                    photoUrl = photoUrl,
-                                    publicKeyFingerprint = cryptoManager.keyFingerprint,
-                                    publicKeyBase64 = cryptoManager.publicKeyBase64,
-                                    isDarkTheme = isDarkTheme,
-                                    onToggleTheme = onToggleTheme,
-                                    onSignOut = onSignOut,
-                                    isGuestMode = isGuestMode,
-                                    onConnectGoogle = onConnectGoogle
-                                )
+                                MainTab.SECURITY -> {
+                                    if (showAdsSettings) {
+                                        AdsSettingsScreen(
+                                            viewModel = reelsViewModel,
+                                            defaultAdvertiserName = displayName,
+                                            isGuestMode = isGuestMode,
+                                            onBack = { showAdsSettings = false }
+                                        )
+                                    } else {
+                                        SecurityProfileScreen(
+                                            uid = uid,
+                                            displayName = displayName,
+                                            email = email,
+                                            photoUrl = photoUrl,
+                                            publicKeyFingerprint = cryptoManager.keyFingerprint,
+                                            publicKeyBase64 = cryptoManager.publicKeyBase64,
+                                            isDarkTheme = isDarkTheme,
+                                            onToggleTheme = onToggleTheme,
+                                            onSignOut = onSignOut,
+                                            isGuestMode = isGuestMode,
+                                            onConnectGoogle = onConnectGoogle,
+                                            onOpenAdsSettings = { showAdsSettings = true }
+                                        )
+                                    }
+                                }
                             }
                         }
                     }
@@ -672,6 +719,7 @@ private fun GuestModeBanner(
 private fun TabIcon(tab: MainTab, selected: Boolean) {
     val icon = when (tab) {
         MainTab.CHATS -> if (selected) Icons.AutoMirrored.Filled.Chat else Icons.AutoMirrored.Outlined.Chat
+        MainTab.REELS -> if (selected) Icons.Filled.Movie else Icons.Outlined.Movie
         MainTab.CALLS -> if (selected) Icons.Filled.Videocam else Icons.Outlined.Videocam
         MainTab.FACU_IA -> if (selected) Icons.Filled.AutoAwesome else Icons.Outlined.AutoAwesome
         MainTab.DOWNLOAD -> if (selected) Icons.Filled.Download else Icons.Outlined.Download

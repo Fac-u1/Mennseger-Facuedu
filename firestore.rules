@@ -118,6 +118,44 @@ service cloud.firestore {
              isValidTimestamp(data.createdAt);
     }
 
+    function isValidShortReel(data) {
+      return data.authorId is string && data.authorId.size() >= 1 && data.authorId.size() <= 128 &&
+             data.authorName is string && data.authorName.size() >= 1 && data.authorName.size() <= 80 &&
+             data.title is string && data.title.size() >= 1 && data.title.size() <= 120 &&
+             (!('caption' in data) || (data.caption is string && data.caption.size() <= 500)) &&
+             data.sourceType in ['user_video', 'ai_generated'] &&
+             (!('mediaUri' in data) || (data.mediaUri is string && data.mediaUri.size() <= 2000)) &&
+             (!('previewImageBase64' in data) || (data.previewImageBase64 is string && data.previewImageBase64.size() <= 350000)) &&
+             (!('aiModelUsed' in data) || (data.aiModelUsed is string && data.aiModelUsed.size() <= 80)) &&
+             (!('aiPrompt' in data) || (data.aiPrompt is string && data.aiPrompt.size() <= 500)) &&
+             data.likeCount is int && data.likeCount >= 0 && data.likeCount <= 10000000 &&
+             data.aiAutoSpawned is bool &&
+             isValidTimestamp(data.createdAt);
+    }
+
+    function isValidAdPlan(data) {
+      return (data.durationTier == '24_hours' && data.durationHours == 24 && data.priceCents == 0) ||
+             (data.durationTier == '3_days' && data.durationHours == 72 && data.priceCents == 299) ||
+             (data.durationTier == '5_days' && data.durationHours == 120 && data.priceCents == 449) ||
+             (data.durationTier == '7_days' && data.durationHours == 168 && data.priceCents == 599) ||
+             (data.durationTier == '1_month' && data.durationHours == 720 && data.priceCents == 1499);
+    }
+
+    function isValidSponsoredAd(data) {
+      return data.ownerId is string && data.ownerId.size() >= 1 && data.ownerId.size() <= 128 &&
+             data.advertiserName is string && data.advertiserName.size() >= 1 && data.advertiserName.size() <= 80 &&
+             data.headline is string && data.headline.size() >= 1 && data.headline.size() <= 100 &&
+             data.bodyText is string && data.bodyText.size() >= 1 && data.bodyText.size() <= 300 &&
+             data.ctaLabel is string && data.ctaLabel.size() >= 1 && data.ctaLabel.size() <= 40 &&
+             (!('targetUrl' in data) || (data.targetUrl is string && data.targetUrl.size() <= 500)) &&
+             isValidAdPlan(data) &&
+             data.billingStatus in ['free_active', 'pending_payment', 'paused', 'expired'] &&
+             (!('previewImageBase64' in data) || (data.previewImageBase64 is string && data.previewImageBase64.size() <= 350000)) &&
+             data.expiresAtMillis is int && data.expiresAtMillis >= 0 &&
+             data.impressions is int && data.impressions >= 0 && data.impressions <= 100000000 &&
+             isValidTimestamp(data.createdAt);
+    }
+
     // 1. Private user profiles (owner-only isolation for PII)
     match /users/{userId} {
       allow get: if isSignedIn() && isValidId(userId) && request.auth.uid == userId;
@@ -280,6 +318,74 @@ service cloud.firestore {
                        incoming().diff(existing()).affectedKeys().hasOnly(['status', 'durationSeconds', 'updatedAt']);
 
       allow delete: if isSignedIn() && isValidId(callId) && existing().callerId == request.auth.uid;
+    }
+
+    // 5. Reels / Shorts Feed (user videos and autonomous AI shorts)
+    match /shortReels/{reelId} {
+      allow get, list: if isSignedIn();
+
+      allow create: if isSignedIn() &&
+                       isValidId(reelId) &&
+                       incoming().authorId == request.auth.uid &&
+                       incoming().likeCount == 0 &&
+                       incoming().keys().hasAll(['authorId', 'authorName', 'title', 'sourceType', 'likeCount', 'aiAutoSpawned', 'createdAt']) &&
+                       incoming().keys().hasOnly(['authorId', 'authorName', 'title', 'caption', 'sourceType', 'mediaUri', 'previewImageBase64', 'aiModelUsed', 'aiPrompt', 'likeCount', 'aiAutoSpawned', 'createdAt']) &&
+                       isValidShortReel(incoming());
+
+      allow update: if isSignedIn() &&
+                       isValidId(reelId) &&
+                       isValidShortReel(incoming()) &&
+                       incoming().authorId == existing().authorId &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (incoming().diff(existing()).affectedKeys().hasOnly(['likeCount']) &&
+                          incoming().likeCount == existing().likeCount + 1) ||
+                         (existing().authorId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption']))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(reelId) && existing().authorId == request.auth.uid;
+    }
+
+    // 6. Sponsored Ads (only 24_hours is free_active; 3d/5d/7d/1m require pending_payment)
+    match /sponsoredAds/{adId} {
+      allow get: if isSignedIn() && isValidId(adId) && (existing().billingStatus == 'free_active' || existing().ownerId == request.auth.uid);
+      allow list: if isSignedIn() && (resource.data.billingStatus == 'free_active' || resource.data.ownerId == request.auth.uid);
+
+      allow create: if isSignedIn() &&
+                       isValidId(adId) &&
+                       incoming().ownerId == request.auth.uid &&
+                       incoming().impressions == 0 &&
+                       incoming().keys().hasAll(['ownerId', 'advertiserName', 'headline', 'bodyText', 'ctaLabel', 'durationTier', 'durationHours', 'priceCents', 'billingStatus', 'expiresAtMillis', 'impressions', 'createdAt']) &&
+                       incoming().keys().hasOnly(['ownerId', 'advertiserName', 'headline', 'bodyText', 'ctaLabel', 'targetUrl', 'durationTier', 'durationHours', 'priceCents', 'billingStatus', 'previewImageBase64', 'expiresAtMillis', 'impressions', 'createdAt']) &&
+                       isValidSponsoredAd(incoming()) &&
+                       (
+                         (incoming().durationTier == '24_hours' && incoming().billingStatus == 'free_active' && incoming().expiresAtMillis > 0) ||
+                         (incoming().durationTier != '24_hours' && incoming().billingStatus == 'pending_payment' && incoming().expiresAtMillis == 0)
+                       );
+
+      allow update: if isSignedIn() &&
+                       isValidId(adId) &&
+                       isValidSponsoredAd(incoming()) &&
+                       incoming().ownerId == existing().ownerId &&
+                       incoming().durationTier == existing().durationTier &&
+                       incoming().durationHours == existing().durationHours &&
+                       incoming().priceCents == existing().priceCents &&
+                       incoming().createdAt == existing().createdAt &&
+                       (
+                         (existing().billingStatus == 'free_active' &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['impressions']) &&
+                          incoming().impressions == existing().impressions + 1) ||
+                         (existing().ownerId == request.auth.uid &&
+                          incoming().diff(existing()).affectedKeys().hasOnly(['headline', 'bodyText', 'ctaLabel', 'targetUrl', 'billingStatus']) &&
+                          (
+                            incoming().billingStatus == existing().billingStatus ||
+                            (existing().durationTier == '24_hours' && incoming().billingStatus in ['free_active', 'paused', 'expired']) ||
+                            (existing().durationTier != '24_hours' && incoming().billingStatus in ['pending_payment', 'paused', 'expired'])
+                          ))
+                       );
+
+      allow delete: if isSignedIn() && isValidId(adId) && existing().ownerId == request.auth.uid;
     }
   }
 }

@@ -1,12 +1,16 @@
 package com.example.data.repository
 
+import com.example.data.model.AdDurationTier
 import com.example.data.model.AiAssistantTurn
 import com.example.data.model.DirectoryCard
 import com.example.data.model.EncryptedChat
 import com.example.data.model.EncryptedMessage
 import com.example.data.model.SavedContact
+import com.example.data.model.ShortReel
+import com.example.data.model.SponsoredAd
 import com.example.data.model.UserProfile
 import com.example.data.model.VideoCallSession
+import com.example.data.model.isCampaignLive
 import com.google.firebase.Timestamp
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -28,6 +32,8 @@ class EphemeralGuestRepository(
     private val contactsFlow = MutableStateFlow<List<SavedContact>>(emptyList())
     private val callsFlow = MutableStateFlow<List<VideoCallSession>>(emptyList())
     private val aiTurnsFlow = MutableStateFlow<List<AiAssistantTurn>>(emptyList())
+    private val shortReelsFlow = MutableStateFlow<List<ShortReel>>(emptyList())
+    private val sponsoredAdsFlow = MutableStateFlow<List<SponsoredAd>>(emptyList())
 
     override suspend fun ensureUserProvisioned(
         uid: String,
@@ -256,6 +262,121 @@ class EphemeralGuestRepository(
         turnId
     }
 
+    override fun observeShortReels(): Flow<List<ShortReel>> = shortReelsFlow.map { list ->
+        list.sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+    }
+
+    override suspend fun publishShortReel(
+        authorName: String,
+        title: String,
+        caption: String,
+        sourceType: String,
+        mediaUri: String,
+        previewImageBase64: String,
+        aiModelUsed: String,
+        aiPrompt: String,
+        aiAutoSpawned: Boolean
+    ): Result<String> = runCatching {
+        val reelId = UUID.randomUUID().toString()
+        val safeSource = if (sourceType == "ai_generated") "ai_generated" else "user_video"
+        val reel = ShortReel(
+            id = reelId,
+            authorId = guestUid,
+            authorName = authorName.trim().ifBlank { "Invitado" }.take(80),
+            title = title.trim().ifBlank { "Short de Prueba" }.take(120),
+            caption = caption.trim().take(500),
+            sourceType = safeSource,
+            mediaUri = mediaUri.take(2000),
+            previewImageBase64 = previewImageBase64.take(350000),
+            aiModelUsed = aiModelUsed.take(80),
+            aiPrompt = aiPrompt.take(500),
+            likeCount = 0L,
+            aiAutoSpawned = aiAutoSpawned,
+            createdAt = Timestamp.now()
+        )
+        shortReelsFlow.update { listOf(reel) + it }
+        reelId
+    }
+
+    override suspend fun likeShortReel(reelId: String): Result<Unit> = runCatching {
+        shortReelsFlow.update { reels ->
+            reels.map { if (it.id == reelId) it.copy(likeCount = it.likeCount + 1L) else it }
+        }
+    }
+
+    override suspend fun deleteShortReel(reelId: String): Result<Unit> = runCatching {
+        shortReelsFlow.update { reels -> reels.filterNot { it.id == reelId } }
+    }
+
+    override fun observeActiveFeedAds(): Flow<List<SponsoredAd>> = sponsoredAdsFlow.map { ads ->
+        val now = System.currentTimeMillis()
+        ads.filter { it.isCampaignLive(now) }
+            .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+    }
+
+    override fun observeMyAds(userId: String): Flow<List<SponsoredAd>> = sponsoredAdsFlow.map { ads ->
+        ads.filter { it.ownerId == userId }
+            .sortedByDescending { it.createdAt ?: Timestamp(0, 0) }
+    }
+
+    override suspend fun createSponsoredAd(
+        advertiserName: String,
+        headline: String,
+        bodyText: String,
+        ctaLabel: String,
+        targetUrl: String,
+        tier: AdDurationTier,
+        previewImageBase64: String
+    ): Result<String> = runCatching {
+        val adId = UUID.randomUUID().toString()
+        val isFree24h = tier == AdDurationTier.HOURS_24
+        val ad = SponsoredAd(
+            id = adId,
+            ownerId = guestUid,
+            advertiserName = advertiserName.trim().ifBlank { "Invitado" }.take(80),
+            headline = headline.trim().ifBlank { "Anuncio en Reels" }.take(100),
+            bodyText = bodyText.trim().ifBlank { "Promoción de prueba efímera" }.take(300),
+            ctaLabel = ctaLabel.trim().ifBlank { "Ver más" }.take(40),
+            targetUrl = targetUrl.trim().take(500),
+            durationTier = tier.wireId,
+            durationHours = tier.durationHours,
+            priceCents = tier.priceCents,
+            billingStatus = if (isFree24h) "free_active" else "pending_payment",
+            previewImageBase64 = previewImageBase64.take(350000),
+            expiresAtMillis = if (isFree24h) System.currentTimeMillis() + 24L * 60L * 60L * 1000L else 0L,
+            impressions = 0L,
+            createdAt = Timestamp.now()
+        )
+        sponsoredAdsFlow.update { listOf(ad) + it }
+        adId
+    }
+
+    override suspend fun updateAdBillingStatus(adId: String, newStatus: String): Result<Unit> = runCatching {
+        sponsoredAdsFlow.update { ads ->
+            ads.map { ad ->
+                if (ad.id != adId) ad
+                else {
+                    val allowed = if (ad.durationTier == AdDurationTier.HOURS_24.wireId) {
+                        newStatus in setOf("free_active", "paused", "expired")
+                    } else {
+                        newStatus in setOf("pending_payment", "paused", "expired")
+                    }
+                    if (allowed) ad.copy(billingStatus = newStatus) else ad
+                }
+            }
+        }
+    }
+
+    override suspend fun recordAdImpression(adId: String): Result<Unit> = runCatching {
+        sponsoredAdsFlow.update { ads ->
+            ads.map { if (it.id == adId) it.copy(impressions = it.impressions + 1L) else it }
+        }
+    }
+
+    override suspend fun deleteSponsoredAd(adId: String): Result<Unit> = runCatching {
+        sponsoredAdsFlow.update { ads -> ads.filterNot { it.id == adId } }
+    }
+
     fun wipeAllData() {
         profileFlow.value = null
         chatsFlow.value = emptyList()
@@ -263,5 +384,7 @@ class EphemeralGuestRepository(
         contactsFlow.value = emptyList()
         callsFlow.value = emptyList()
         aiTurnsFlow.value = emptyList()
+        shortReelsFlow.value = emptyList()
+        sponsoredAdsFlow.value = emptyList()
     }
 }
