@@ -34,6 +34,7 @@ import androidx.compose.material.icons.filled.CloudDownload
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.Download
 import androidx.compose.material.icons.filled.FolderZip
+import androidx.compose.material.icons.filled.Language
 import androidx.compose.material.icons.filled.LaptopMac
 import androidx.compose.material.icons.filled.LaptopWindows
 import androidx.compose.material.icons.filled.PhoneIphone
@@ -89,8 +90,6 @@ import kotlinx.coroutines.launch
 private const val PREFS_BUILDS = "facuedu_builds_portal"
 private const val KEY_GITHUB_REPO = "github_repo_slug"
 private const val DEFAULT_GITHUB_REPO = "Fac-u1/Mennseger-Facuedu"
-private const val WINDOWS_LATEST_ARTIFACT_URL =
-    "https://github.com/Fac-u1/Mennseger-Facuedu/actions/runs/43668642852/artifacts/14143188459"
 private val REPO_SLUG_REGEX = Regex("^[A-Za-z0-9_.-]+/[A-Za-z0-9_.-]+$")
 
 private data class ReleaseAssetSpec(
@@ -108,6 +107,7 @@ private data class PlatformBuildTarget(
     val icon: ImageVector,
     val zipFilter: InstallerPlatformFilter,
     val isLocalApkSupported: Boolean = false,
+    val isLocalHtmlSupported: Boolean = false,
     val directArtifactUrl: String? = null
 )
 
@@ -236,6 +236,30 @@ fun BuildsPortalScreen(
         }
     }
 
+    var htmlExportStatus by remember { mutableStateOf<String?>(null) }
+
+    val saveLocalHtmlLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.CreateDocument("text/html")
+    ) { destinationUri ->
+        if (destinationUri != null) {
+            scope.launch {
+                val repoSlug = normalizeRepoSlug(repoInput).ifBlank { DEFAULT_GITHUB_REPO }
+                val htmlContent = buildWorkflowPortalHtml(repoSlug)
+                runCatching {
+                    context.contentResolver.openOutputStream(destinationUri)?.use { out ->
+                        out.write(htmlContent.toByteArray(Charsets.UTF_8))
+                        out.flush()
+                    } ?: error("No se pudo abrir el archivo HTML de destino.")
+                }.onSuccess {
+                    htmlExportStatus = "Portal .HTML guardado correctamente."
+                    Toast.makeText(context, "Archivo .HTML guardado", Toast.LENGTH_SHORT).show()
+                }.onFailure { err ->
+                    htmlExportStatus = err.localizedMessage ?: "No se pudo guardar el .HTML."
+                }
+            }
+        }
+    }
+
     fun launchZipConverter(filter: InstallerPlatformFilter) {
         activeZipFilter = filter
         val existingUri = selectedZipUri
@@ -302,8 +326,7 @@ fun BuildsPortalScreen(
                 workflowJob = "build-windows",
                 artifactName = "facuedu-mennseger-windows-exe",
                 icon = Icons.Filled.LaptopWindows,
-                zipFilter = InstallerPlatformFilter.WINDOWS,
-                directArtifactUrl = WINDOWS_LATEST_ARTIFACT_URL
+                zipFilter = InstallerPlatformFilter.WINDOWS
             ),
             PlatformBuildTarget(
                 id = "macos",
@@ -355,6 +378,19 @@ fun BuildsPortalScreen(
                 artifactName = "facuedu-mennseger-ios-ipa",
                 icon = Icons.Filled.PhoneIphone,
                 zipFilter = InstallerPlatformFilter.IOS
+            ),
+            PlatformBuildTarget(
+                id = "html",
+                title = "HTML (Web / Workflow)",
+                subtitle = "Portal único offline + enlaces de descarga del Workflow",
+                assets = listOf(
+                    ReleaseAssetSpec(".html", "Facuedu.uy-Mennseger-Workflow.html")
+                ),
+                workflowJob = "build-html",
+                artifactName = "facuedu-mennseger-html",
+                icon = Icons.Filled.Language,
+                zipFilter = InstallerPlatformFilter.HTML,
+                isLocalHtmlSupported = true
             )
         )
     }
@@ -720,6 +756,29 @@ fun BuildsPortalScreen(
                                 }
                             }
 
+                            if (target.isLocalHtmlSupported) {
+                                if (htmlExportStatus != null) {
+                                    Text(
+                                        text = htmlExportStatus!!,
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.primary
+                                    )
+                                }
+                                Button(
+                                    onClick = {
+                                        saveLocalHtmlLauncher.launch("Facuedu.uy-Mennseger-Workflow.html")
+                                    },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .minimumInteractiveComponentSize()
+                                        .testTag("portal_export_local_html_button")
+                                ) {
+                                    Icon(Icons.Filled.Download, contentDescription = null, modifier = Modifier.size(18.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Guardar .HTML local")
+                                }
+                            }
+
                             // Direct release installer buttons (no .ZIP wrapper)
                             FlowRow(
                                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -813,4 +872,46 @@ fun BuildsPortalScreen(
             }
         }
     }
+}
+
+private fun buildWorkflowPortalHtml(repoSlug: String): String {
+    val safeSlug = repoSlug.trim().ifBlank { DEFAULT_GITHUB_REPO }
+    return """
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Facuedu.uy Mennseger · Workflow Downloads</title>
+  <style>
+    body { font-family: system-ui, -apple-system, sans-serif; background: #0a1017; color: #eef4fb; margin: 0; padding: 24px; }
+    .wrap { max-width: 820px; margin: 0 auto; display: grid; gap: 16px; }
+    .card { background: #101923; border: 1px solid rgba(255,255,255,0.1); border-radius: 18px; padding: 18px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; margin-top: 12px; }
+    .btn { display: inline-block; padding: 10px 14px; border-radius: 10px; background: #00dfb6; color: #06211c; font-weight: 700; text-decoration: none; margin-top: 8px; }
+    .muted { color: #93a6bd; font-size: 0.9rem; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>Facuedu.uy Mennseger · Workflow HTML</h1>
+      <p class="muted">Repositorio conectado: $safeSlug</p>
+      <a class="btn" href="https://github.com/$safeSlug/actions/workflows/build.yml" target="_blank" rel="noopener noreferrer">Abrir GitHub Workflows</a>
+    </div>
+    <div class="card">
+      <h2>Descargas directas</h2>
+      <div class="grid">
+        <div><strong>Android (.apk)</strong><br/><a class="btn" href="https://github.com/$safeSlug/releases/latest/download/Facuedu.uy-Mennseger-Android.apk">Descargar .APK</a></div>
+        <div><strong>Windows (.exe)</strong><br/><a class="btn" href="https://github.com/$safeSlug/releases/latest/download/Facuedu.uy-Mennseger-Setup-1.0.0.exe">Descargar .EXE</a></div>
+        <div><strong>macOS (.dmg)</strong><br/><a class="btn" href="https://github.com/$safeSlug/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-universal.dmg">Descargar .DMG</a></div>
+        <div><strong>Linux (.AppImage)</strong><br/><a class="btn" href="https://github.com/$safeSlug/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-x86_64.AppImage">Descargar .AppImage</a></div>
+        <div><strong>iOS (.ipa)</strong><br/><a class="btn" href="https://github.com/$safeSlug/releases/latest/download/Facuedu.uy-Mennseger-iOS.ipa">Descargar .IPA</a></div>
+        <div><strong>Web (.html)</strong><br/><a class="btn" href="https://github.com/$safeSlug/releases/latest/download/Facuedu.uy-Mennseger-Workflow.html">Descargar .HTML</a></div>
+      </div>
+    </div>
+  </div>
+</body>
+</html>
+    """.trimIndent()
 }

@@ -6,6 +6,8 @@ const {
   getActiveAccount,
   registerAccount,
   loginAccount,
+  registerOrLoginStudyAccount,
+  updateStudyCampus,
   logoutAccount,
   loadAccountState,
   saveAccountState
@@ -100,6 +102,14 @@ ipcMain.handle('register-local-account', (_, payload) => {
 
 ipcMain.handle('login-local-account', (_, payload) => {
   return loginAccount(app.getPath('userData'), payload?.name, payload?.password);
+});
+
+ipcMain.handle('register-study-account', (_, payload) => {
+  return registerOrLoginStudyAccount(app.getPath('userData'), payload?.name, payload?.campusId);
+});
+
+ipcMain.handle('update-study-campus', (_, payload) => {
+  return updateStudyCampus(app.getPath('userData'), payload?.uid, payload?.campusId);
 });
 
 ipcMain.handle('logout-local-account', () => {

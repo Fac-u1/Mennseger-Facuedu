@@ -41,6 +41,7 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
 import com.example.data.model.VideoCallSession
+import com.example.i18n.AppStrings
 import com.example.ui.viewmodel.DecryptedChatItem
 import com.example.ui.viewmodel.UiState
 import java.text.SimpleDateFormat
@@ -52,6 +53,7 @@ fun CallsHistoryScreen(
     callsState: UiState<List<VideoCallSession>>,
     chats: List<DecryptedChatItem>,
     onStartQuickCall: (DecryptedChatItem, String) -> Unit,
+    strings: AppStrings = AppStrings.ES,
     modifier: Modifier = Modifier
 ) {
     Scaffold(
@@ -60,9 +62,9 @@ fun CallsHistoryScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Videollamadas Cifradas", style = MaterialTheme.typography.titleLarge)
+                        Text(strings.callsTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "Video HD en vivo · Audio protegido",
+                            text = strings.callsSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )

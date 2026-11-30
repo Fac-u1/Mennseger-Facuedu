@@ -6,6 +6,9 @@ import android.net.Uri
 import android.util.Base64
 import android.util.Log
 import com.example.auth.isFirebaseConfigured
+import com.example.i18n.AppLanguage
+import com.example.study.SantaElenaStudyCatalog
+import com.example.study.SantaElenaTeacher
 import com.google.firebase.Firebase
 import com.google.firebase.ai.GenerativeModel
 import com.google.firebase.ai.ai
@@ -412,6 +415,51 @@ class FacuAiService(private val context: Context) {
             previewImageBase64 = previewBase64,
             aiModelUsed = modelUsed
         )
+    }
+
+    suspend fun generateTeacherReply(
+        teacher: SantaElenaTeacher,
+        studentName: String,
+        studentMessage: String,
+        recentMessages: List<Pair<String, String>>,
+        language: AppLanguage
+    ): String {
+        val fallback = SantaElenaStudyCatalog.buildOfflineTeacherReply(
+            teacher = teacher,
+            studentName = studentName,
+            studentMessage = studentMessage,
+            language = language
+        )
+        if (!isFirebaseConfigured(context)) {
+            return fallback
+        }
+        return try {
+            val langInstruction = if (language == AppLanguage.EN) {
+                "Respond warmly and clearly in English."
+            } else {
+                "Respondé con calidez en español uruguayo claro y educativo."
+            }
+            val transcript = recentMessages.takeLast(6).joinToString("\n") { (author, msg) ->
+                "$author: $msg"
+            }
+            val prompt = """
+                Sos ${teacher.name}, docente de ${teacher.subject(language)} en el Colegio Santa Elena (${teacher.campus.label(language)}, Uruguay).
+                Estás chateando con tu estudiante llamado/a $studentName en Facuedu.uy Mennseger (Versión Estudio).
+                $langInstruction
+                Sé breve (2 a 4 oraciones), alentadora, didáctica y enfocada en ayudar con la materia.
+                Historial reciente:
+                $transcript
+                Estudiante ($studentName): $studentMessage
+            """.trimIndent()
+            withTimeout(25_000L) {
+                generalModel.generateContent(prompt).text?.trim()?.takeIf { it.isNotBlank() } ?: fallback
+            }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (err: Exception) {
+            Log.w(TAG, "Teacher AI reply fallback used for ${teacher.name}", err)
+            fallback
+        }
     }
 
     private fun encodeBitmapForFirestore(bitmap: Bitmap): String {

@@ -9,6 +9,8 @@ contextBridge.exposeInMainWorld('desktopPlatform', {
   getActiveAccount: () => ipcRenderer.invoke('get-active-account'),
   registerLocalAccount: (payload) => ipcRenderer.invoke('register-local-account', payload),
   loginLocalAccount: (payload) => ipcRenderer.invoke('login-local-account', payload),
+  registerStudyAccount: (payload) => ipcRenderer.invoke('register-study-account', payload),
+  updateStudyCampus: (payload) => ipcRenderer.invoke('update-study-campus', payload),
   logoutLocalAccount: () => ipcRenderer.invoke('logout-local-account'),
   loadAccountState: (uid) => ipcRenderer.invoke('load-account-state', uid),
   saveAccountState: (payload) => ipcRenderer.invoke('save-account-state', payload),

@@ -20,7 +20,8 @@ data class ParsedE2eeInvite(
     val uid: String,
     val displayName: String,
     val publicKeyBase64: String,
-    val fingerprint: String
+    val fingerprint: String,
+    val phoneNumber: String = ""
 )
 
 object SocialShareHelper {
@@ -31,25 +32,31 @@ object SocialShareHelper {
         uid: String,
         displayName: String,
         publicKeyFingerprint: String,
-        publicKeyBase64: String
+        publicKeyBase64: String,
+        phoneNumber: String = ""
     ): String {
-        return Uri.parse(BASE_SHARE_URL)
+        val builder = Uri.parse(BASE_SHARE_URL)
             .buildUpon()
             .appendQueryParameter("connect_uid", uid)
             .appendQueryParameter("name", displayName)
             .appendQueryParameter("fp", publicKeyFingerprint)
             .appendQueryParameter("key", publicKeyBase64)
-            .build()
-            .toString()
+        if (phoneNumber.isNotBlank()) {
+            builder.appendQueryParameter("phone", phoneNumber)
+        }
+        return builder.build().toString()
     }
 
     fun buildE2eeShareMessage(
         displayName: String,
         publicKeyFingerprint: String,
-        link: String
+        link: String,
+        phoneNumber: String = ""
     ): String {
+        val numberLine = if (phoneNumber.isNotBlank()) "Número: $phoneNumber\n" else ""
         return "Conectate conmigo en Facuedu.uy Mennseger (E2EE).\n" +
             "Usuario: $displayName\n" +
+            numberLine +
             "Huella ECDH: $publicKeyFingerprint\n" +
             "Vínculo de clave E2EE: $link"
     }
@@ -64,7 +71,8 @@ object SocialShareHelper {
             uid = uid.trim(),
             displayName = uri.getQueryParameter("name")?.trim().orEmpty().ifBlank { "Contacto E2EE" },
             publicKeyBase64 = uri.getQueryParameter("key")?.trim().orEmpty(),
-            fingerprint = uri.getQueryParameter("fp")?.trim().orEmpty()
+            fingerprint = uri.getQueryParameter("fp")?.trim().orEmpty(),
+            phoneNumber = uri.getQueryParameter("phone")?.trim().orEmpty()
         )
     }
 

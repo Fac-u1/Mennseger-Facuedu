@@ -11,6 +11,233 @@ let callTimerId = null;
 let micEnabled = true;
 let camEnabled = true;
 
+// Bilingual & Santa Elena Study helpers
+let currentLang = localStorage.getItem('facuedu_lang') === 'en' ? 'en' : 'es';
+let selectedStudyCampus = null;
+
+function digitsOnly(raw) {
+  return String(raw || '').replace(/\D/g, '');
+}
+
+function formatShortPhoneNumber(nineDigits) {
+  const clean = digitsOnly(nineDigits).slice(0, 9);
+  if (clean.length <= 3) return clean;
+  if (clean.length <= 6) return `${clean.slice(0, 3)} ${clean.slice(3)}`;
+  return `${clean.slice(0, 3)} ${clean.slice(3, 6)} ${clean.slice(6, 9)}`;
+}
+
+function normalizeShortNumberOrNull(raw) {
+  const d = digitsOnly(raw);
+  if (d.length === 9 && d.startsWith('09')) return formatShortPhoneNumber(d);
+  if (d.length === 8 && d.startsWith('9')) return formatShortPhoneNumber(`0${d}`);
+  if (d.length === 11 && d.startsWith('598')) return formatShortPhoneNumber(`0${d.slice(3)}`);
+  return null;
+}
+
+function deriveShortPhoneNumber(seed) {
+  const str = String(seed || 'facuedu');
+  let h1 = 2166136261;
+  for (let i = 0; i < str.length; i++) {
+    h1 ^= str.charCodeAt(i);
+    h1 = Math.imul(h1, 16777619);
+  }
+  const unsigned = h1 >>> 0;
+  const third = 1 + (unsigned % 9);
+  const mid = 100 + ((unsigned >>> 4) % 900);
+  const tail = (unsigned >>> 14) % 1000;
+  return formatShortPhoneNumber(`09${third}${String(mid).padStart(3, '0')}${String(tail).padStart(3, '0')}`);
+}
+
+const SANTA_ELENA_CAMPUSES = {
+  montevideo_malvin: {
+    id: 'montevideo_malvin',
+    labelEs: 'Sede Montevideo (Malvín)',
+    labelEn: 'Montevideo Campus (Malvín)',
+    shortEs: 'Montevideo · Malvín',
+    shortEn: 'Montevideo · Malvín',
+    addressEs: 'Avda. Gral. Rivera 4212 · Inicial 4327',
+    addressEn: 'Avda. Gral. Rivera 4212 · Early Years 4327'
+  },
+  lagomar: {
+    id: 'lagomar',
+    labelEs: 'Sede Lagomar (Ciudad de la Costa)',
+    labelEn: 'Lagomar Campus (Ciudad de la Costa)',
+    shortEs: 'Lagomar · Ciudad de la Costa',
+    shortEn: 'Lagomar · Ciudad de la Costa',
+    addressEs: 'Rambla Costanera Km 21 y 1/2',
+    addressEn: 'Rambla Costanera Km 21.5'
+  }
+};
+
+const SANTA_ELENA_TEACHERS = [
+  {
+    uid: 'teacher_mvd_valeria',
+    phoneNumber: '098 214 101',
+    name: 'Maestra Valeria',
+    subjectEs: 'Lengua y Literatura',
+    subjectEn: 'Language & Literature',
+    campus: 'montevideo_malvin',
+    welcomeEs: '¡Hola {name}! Soy tu Maestra Valeria de Lengua (Sede Montevideo · Malvín). Escribime por acá si tenés dudas con lecturas, redacción o tareas.',
+    welcomeEn: "Hi {name}! I'm Ms. Valeria, your Language teacher (Montevideo · Malvín Campus). Message me here with reading, writing, or homework questions."
+  },
+  {
+    uid: 'teacher_mvd_sofia',
+    phoneNumber: '098 214 102',
+    name: 'Maestra Sofía',
+    subjectEs: 'Matemática y Ciencias',
+    subjectEn: 'Math & Science',
+    campus: 'montevideo_malvin',
+    welcomeEs: '¡Hola {name}! Soy la Maestra Sofía de Matemática y Ciencias (Sede Montevideo · Malvín). ¿En qué ejercicio o tema te puedo ayudar hoy?',
+    welcomeEn: "Hello {name}! I'm Ms. Sofía, Math & Science (Montevideo · Malvín Campus). Which problem or topic can I help you with today?"
+  },
+  {
+    uid: 'teacher_mvd_camila',
+    phoneNumber: '098 214 103',
+    name: 'Teacher Camila',
+    subjectEs: 'Inglés (English)',
+    subjectEn: 'English',
+    campus: 'montevideo_malvin',
+    welcomeEs: 'Hi {name}! Soy Teacher Camila de Inglés en Santa Elena Montevideo. Practiquemos vocabulario, gramática o pronunciación cuando quieras.',
+    welcomeEn: "Hi {name}! I'm Teacher Camila for English at Santa Elena Montevideo. Let's practice vocabulary, grammar, or speaking anytime."
+  },
+  {
+    uid: 'teacher_mvd_lucia',
+    phoneNumber: '098 214 104',
+    name: 'Maestra Lucía',
+    subjectEs: 'Historia y Geografía',
+    subjectEn: 'History & Geography',
+    campus: 'montevideo_malvin',
+    welcomeEs: '¡Bienvenido/a {name}! Soy la Maestra Lucía de Historia y Geografía (Montevideo · Malvín). Mandame tus consultas del proyecto o clase.',
+    welcomeEn: "Welcome {name}! I'm Ms. Lucía for History & Geography (Montevideo · Malvín). Send me your class or project questions anytime."
+  },
+  {
+    uid: 'teacher_lag_carolina',
+    phoneNumber: '098 315 201',
+    name: 'Maestra Carolina',
+    subjectEs: 'Lengua y Comunicación',
+    subjectEn: 'Language & Communication',
+    campus: 'lagomar',
+    welcomeEs: '¡Hola {name}! Soy tu Maestra Carolina en Sede Lagomar (Ciudad de la Costa). Consultame por tareas, lecturas o entregas cuando necesites.',
+    welcomeEn: "Hi {name}! I'm Ms. Carolina at Lagomar Campus (Ciudad de la Costa). Ask me about readings, assignments, or class notes anytime."
+  },
+  {
+    uid: 'teacher_lag_mariana',
+    phoneNumber: '098 315 202',
+    name: 'Maestra Mariana',
+    subjectEs: 'Matemática y Ciencias',
+    subjectEn: 'Math & Science',
+    campus: 'lagomar',
+    welcomeEs: '¡Hola {name}! Soy la Maestra Mariana de Matemática y Ciencias (Sede Lagomar). Pasame la cuenta o experimento y lo repasamos juntos.',
+    welcomeEn: "Hi {name}! I'm Ms. Mariana for Math & Science (Lagomar Campus). Send me the exercise or lab question and we'll solve it together."
+  },
+  {
+    uid: 'teacher_lag_natalia',
+    phoneNumber: '098 315 203',
+    name: 'Teacher Natalia',
+    subjectEs: 'Inglés (English)',
+    subjectEn: 'English',
+    campus: 'lagomar',
+    welcomeEs: 'Hello {name}! Soy Teacher Natalia de Inglés en Santa Elena Lagomar. Podés escribirme en español o inglés para practicar.',
+    welcomeEn: "Hello {name}! I'm Teacher Natalia for English at Santa Elena Lagomar. Feel free to write in Spanish or English to practice."
+  },
+  {
+    uid: 'teacher_lag_fernanda',
+    phoneNumber: '098 315 204',
+    name: 'Maestra Fernanda',
+    subjectEs: 'Ciencias Sociales y Proyecto',
+    subjectEn: 'Social Studies & Projects',
+    campus: 'lagomar',
+    welcomeEs: '¡Hola {name}! Soy la Maestra Fernanda en Sede Lagomar. Estoy acá para ayudarte con resúmenes, mapas y trabajos de clase.',
+    welcomeEn: "Hi {name}! I'm Ms. Fernanda at Lagomar Campus. I'm here to help you with summaries, maps, and class projects."
+  }
+];
+
+function buildOfflineTeacherReply(teacher, studentName, studentMessage) {
+  const campus = SANTA_ELENA_CAMPUSES[teacher.campus];
+  const snippet = String(studentMessage || '').trim().slice(0, 80);
+  if (currentLang === 'en') {
+    return `Got it, ${studentName}! As your ${teacher.subjectEn} teacher at ${campus.shortEn}, I reviewed your note: "${snippet}". Break it into clear steps first, check your Santa Elena notebook examples, and send me your draft whenever you're ready!`;
+  }
+  return `¡Recibido, ${studentName}! Como tu ${teacher.name} de ${teacher.subjectEs} (${campus.shortEs}), ya vi tu consulta: "${snippet}". Te sugiero anotar los datos clave primero, repasar el ejemplo del cuaderno y mandarme tu avance si querés que lo revisemos.`;
+}
+
+const I18N = {
+  es: {
+    authSubtitle: 'Mensajería cifrada E2EE, Versión Estudio Colegio Santa Elena, Reels con IA y números cortos 09X XXX XXX.',
+    modeRegister: 'Nueva cuenta',
+    modeLogin: 'Iniciar sesión',
+    modeStudy: 'Santa Elena',
+    savedAccounts: 'Cuentas guardadas en este equipo:',
+    savedStudy: 'Estudiantes guardados:',
+    studyIntroTitle: 'Versión Estudio · Colegio Santa Elena',
+    studyIntroDesc: 'Entrá solo con tu nombre (sin contraseña, guardado en este equipo) y elegí tu sede para hablar con tus maestras.',
+    studyNamePh: 'Tu nombre y apellido (ej: Sofía Méndez)',
+    studyEnterBtn: 'Entrar al estudio',
+    guestBtn: 'Entrar en Modo Prueba (Invitado)',
+    authNote: 'Las cuentas guardadas y Santa Elena Estudio quedan en este equipo. En Modo Invitado todo vive en RAM y se borra al cerrar.',
+    railChats: 'Chats',
+    railReels: 'Reels',
+    railCalls: 'Llamadas',
+    railFacuIa: 'FacuIA',
+    railBuilds: 'Bajar',
+    railConfig: 'Config',
+    railExit: 'Salir',
+    filterAll: 'Todos',
+    filterDirect: 'Directos',
+    filterTeachers: 'Maestras',
+    filterVault: 'Bóveda',
+    newChatBtn: '+ Nuevo',
+    searchChatsPh: 'Buscar chats...',
+    msgPlaceholder: 'Escribí un mensaje cifrado AES-256-GCM...',
+    sendBtn: 'Enviar',
+    secLangTitle: 'Idioma de la aplicación',
+    secLangDesc: 'Cambiá entre Español e Inglés en cualquier momento.',
+    secStudyTitle: 'Colegio Santa Elena · Local',
+    secPhoneLabel: 'Número corto (WhatsApp)',
+    secAccountLabel: 'Cuenta',
+    secTypeLabel: 'Correo / Tipo',
+    campusError: 'Elegí en cuál local del Colegio Santa Elena estás (Montevideo o Lagomar).',
+    nameError: 'Ingresá tu nombre (entre 2 y 50 caracteres).'
+  },
+  en: {
+    authSubtitle: 'E2EE encrypted messaging, Santa Elena School Study Edition, AI Reels, and short 09X XXX XXX numbers.',
+    modeRegister: 'New account',
+    modeLogin: 'Sign in',
+    modeStudy: 'Santa Elena',
+    savedAccounts: 'Saved accounts on this computer:',
+    savedStudy: 'Saved students:',
+    studyIntroTitle: 'Study Edition · Santa Elena School',
+    studyIntroDesc: 'Sign in with just your name (no password, saved on this device) and pick your campus to chat with your teachers.',
+    studyNamePh: 'Your full name (e.g. Sofía Méndez)',
+    studyEnterBtn: 'Enter Study Mode',
+    guestBtn: 'Enter Trial Mode (Guest)',
+    authNote: 'Saved accounts and Santa Elena Study stay on this device. Guest Mode lives only in RAM and wipes on exit.',
+    railChats: 'Chats',
+    railReels: 'Reels',
+    railCalls: 'Calls',
+    railFacuIa: 'FacuIA',
+    railBuilds: 'Get App',
+    railConfig: 'Settings',
+    railExit: 'Exit',
+    filterAll: 'All',
+    filterDirect: 'Direct',
+    filterTeachers: 'Teachers',
+    filterVault: 'Vault',
+    newChatBtn: '+ New',
+    searchChatsPh: 'Search chats...',
+    msgPlaceholder: 'Write an AES-256-GCM encrypted message...',
+    sendBtn: 'Send',
+    secLangTitle: 'App language',
+    secLangDesc: 'Switch between Spanish and English anytime.',
+    secStudyTitle: 'Santa Elena School · Campus',
+    secPhoneLabel: 'Short number (WhatsApp-style)',
+    secAccountLabel: 'Account',
+    secTypeLabel: 'Account type',
+    campusError: 'Choose which Santa Elena School campus you attend (Montevideo or Lagomar).',
+    nameError: 'Enter your name (between 2 and 50 characters).'
+  }
+};
+
 // Reels, Ads & FacuIA desktop state
 const AD_TIERS = {
   '24_hours': { wireId: '24_hours', label: '24 horas', priceLabel: 'GRATIS ($0)', hours: 24, isFree: true },
@@ -162,6 +389,35 @@ async function copyTextSafely(text) {
   }
 }
 
+const SVG_ICONS = {
+  volumeUp: '<svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M3 9v6h4l5 5V4L7 9H3zm13.5 3c0-1.77-1.02-3.29-2.5-4.03v8.05c1.48-.73 2.5-2.25 2.5-4.02zM14 3.23v2.06c2.89.86 5 3.54 5 6.71s-2.11 5.85-5 6.71v2.06c4.01-.91 7-4.49 7-8.77s-2.99-7.86-7-8.77z"/></svg>',
+  volumeOff: '<svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M16.5 12c0-1.77-1.02-3.29-2.5-4.03v2.21l2.45 2.45c.03-.2.05-.41.05-.63zm2.5 0c0 .94-.2 1.82-.54 2.64l1.51 1.51C20.63 14.91 21 13.5 21 12c0-4.28-2.99-7.86-7-8.77v2.06c2.89.86 5 3.54 5 6.71zM4.27 3L3 4.27 7.73 9H3v6h4l5 5v-6.73l4.25 4.25c-.67.52-1.42.93-2.25 1.18v2.06c1.38-.31 2.63-.95 3.69-1.81L19.73 21 21 19.73l-9-9L4.27 3zM12 4L9.91 6.09 12 8.18V4z"/></svg>',
+  play: '<svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M8 5v14l11-7z"/></svg>',
+  pause: '<svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M6 19h4V5H6v14zm8-14v14h4V5h-4z"/></svg>',
+  mic: '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 14c1.66 0 2.99-1.34 2.99-3L15 5c0-1.66-1.34-3-3-3S9 3.34 9 5v6c0 1.66 1.34 3 3 3zm5.3-3c0 3-2.54 5.1-5.3 5.1S6.7 14 6.7 11H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c3.28-.48 6-3.3 6-6.72h-1.7z"/></svg>',
+  micOff: '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M19 11h-1.7c0 .74-.16 1.43-.43 2.05l1.23 1.23c.56-.98.9-2.09.9-3.28zm-4.02.17c0-.06.02-.11.02-.17V5c0-1.66-1.34-3-3-3S9 3.34 9 5v.18l5.98 5.99zM4.27 3L3 4.27l6.01 6.01V11c0 1.66 1.33 3 2.99 3 .22 0 .44-.03.65-.08l1.66 1.66c-.71.33-1.5.52-2.31.52-2.76 0-5.3-2.1-5.3-5.1H5c0 3.41 2.72 6.23 6 6.72V21h2v-3.28c.91-.13 1.77-.45 2.54-.9L19.73 21 21 19.73 4.27 3z"/></svg>',
+  cam: '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z"/></svg>',
+  camOff: '<svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M21 6.5l-4 4V7c0-.55-.45-1-1-1H9.82L21 17.18V6.5zM3.27 2L2 3.27 4.73 6H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.21 0 .39-.08.54-.18L19.73 21 21 19.73 3.27 2z"/></svg>',
+  eye: '<svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z"/></svg>',
+  eyeOff: '<svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true"><path d="M12 7c2.76 0 5 2.24 5 5 0 .65-.13 1.26-.36 1.83l2.92 2.92c1.51-1.26 2.7-2.89 3.43-4.75-1.73-4.39-6-7.5-11-7.5-1.4 0-2.74.25-3.98.7l2.16 2.16C10.74 7.13 11.35 7 12 7zM2 4.27l2.28 2.28.46.46C3.08 8.3 1.78 10.02 1 12c1.73 4.39 6 7.5 11 7.5 1.55 0 3.03-.3 4.38-.84l.42.42L19.73 22 21 20.73 3.27 3 2 4.27zM7.53 9.8l1.55 1.55c-.05.21-.08.43-.08.65 0 1.66 1.34 3 3 3 .22 0 .44-.03.65-.08l1.55 1.55c-.67.33-1.41.53-2.2.53-2.76 0-5-2.24-5-5 0-.79.2-1.53.53-2.2z"/></svg>'
+};
+
+function getInitials(label) {
+  const words = String(label || '')
+    .trim()
+    .split(/\s+/)
+    .filter(Boolean);
+  if (words.length === 0) return 'FM';
+  if (words.length === 1) return words[0].slice(0, 2).toUpperCase();
+  return (words[0][0] + words[1][0]).toUpperCase();
+}
+
+function setButtonIconLabel(btn, iconSvg, label) {
+  if (!btn) return;
+  btn.innerHTML = iconSvg;
+  btn.appendChild(document.createTextNode(` ${label}`));
+}
+
 function setAuthError(message) {
   const box = document.getElementById('authErrorBox');
   if (!message) {
@@ -284,7 +540,17 @@ async function initSession({ isGuest, savedAccount = null }) {
   const suffix = crypto.randomUUID().replace(/-/g, '').slice(0, 8);
   const uid = isGuest ? `guest_${suffix}` : savedAccount?.uid || `acct_${suffix}`;
   const displayName = isGuest ? `Invitado #${suffix}` : savedAccount?.displayName || 'Usuario Facuedu';
-  const email = isGuest ? '' : 'Cuenta guardada en dispositivo';
+  const phoneNumber =
+    normalizeShortNumberOrNull(savedAccount?.phoneNumber) || deriveShortPhoneNumber(uid);
+  const accountKind =
+    !isGuest && savedAccount?.accountKind === 'santa_elena_study'
+      ? 'santa_elena_study'
+      : 'standard';
+  const campusId =
+    accountKind === 'santa_elena_study' && SANTA_ELENA_CAMPUSES[savedAccount?.campusId]
+      ? savedAccount.campusId
+      : null;
+  const email = isGuest ? '' : phoneNumber;
 
   const keyPair = await crypto.subtle.generateKey(
     { name: 'ECDH', namedCurve: 'P-256' },
@@ -309,6 +575,9 @@ async function initSession({ isGuest, savedAccount = null }) {
     isGuest,
     uid,
     displayName,
+    phoneNumber,
+    accountKind,
+    campusId,
     email,
     photoUrl: '',
     publicKeyBase64: toBase64(spki),
@@ -330,9 +599,15 @@ async function initSession({ isGuest, savedAccount = null }) {
             title: 'Bóveda Personal E2EE',
             type: 'vault',
             peerUid: uid,
+            peerPhone: phoneNumber,
             messages: []
           }
         ];
+
+  if (accountKind === 'santa_elena_study' && campusId) {
+    ensureStudyTeachersSeeded(campusId, displayName);
+  }
+
   activeChatId = (restored && restored.activeChatId) || chats[0].id;
   callHistory = restored && Array.isArray(restored.callHistory) ? restored.callHistory : [];
   reelsList =
@@ -373,11 +648,40 @@ async function initSession({ isGuest, savedAccount = null }) {
 
   await syncNotificationPreferenceToMain();
   syncSessionViews();
+  persistCurrentAccountState();
+}
+
+function ensureStudyTeachersSeeded(campusId, studentName) {
+  const teachers = SANTA_ELENA_TEACHERS.filter((t) => t.campus === campusId);
+  teachers.forEach((t) => {
+    const existing = chats.find((c) => c.peerUid === t.uid || c.id === `study_${t.uid}`);
+    if (!existing) {
+      const welcome = (currentLang === 'en' ? t.welcomeEn : t.welcomeEs).replace('{name}', studentName);
+      chats.push({
+        id: `study_${t.uid}`,
+        title: `${t.name} · ${currentLang === 'en' ? t.subjectEn : t.subjectEs}`,
+        type: 'teacher',
+        peerUid: t.uid,
+        peerPhone: t.phoneNumber,
+        campusId,
+        messages: [
+          {
+            incoming: true,
+            senderName: t.name,
+            plaintext: welcome,
+            ciphertextPreview: 'E2EE-SANTA-ELENA',
+            ivPreview: '098-SEED',
+            time: new Date().toLocaleTimeString()
+          }
+        ]
+      });
+    }
+  });
 }
 
 function getShareLink() {
   if (!guestSession) return '';
-  return `facuedumessenger://connect?uid=${encodeURIComponent(guestSession.uid)}&name=${encodeURIComponent(guestSession.displayName)}&fp=${encodeURIComponent(guestSession.fingerprint)}`;
+  return `facuedumessenger://connect?uid=${encodeURIComponent(guestSession.uid)}&name=${encodeURIComponent(guestSession.displayName)}&phone=${encodeURIComponent(guestSession.phoneNumber || '')}&fp=${encodeURIComponent(guestSession.fingerprint)}`;
 }
 
 function syncSessionViews() {
@@ -387,29 +691,71 @@ function syncSessionViews() {
   const secWipeBtn = document.getElementById('secWipeBtn');
   const secSignOutTitle = document.getElementById('secSignOutTitle');
   const secSignOutDesc = document.getElementById('secSignOutDesc');
+  const studyCard = document.getElementById('secSantaElenaCard');
+  const campusInfo = guestSession.campusId ? SANTA_ELENA_CAMPUSES[guestSession.campusId] : null;
 
   if (guestSession.isGuest) {
     topbar.classList.remove('saved-topbar');
     document.getElementById('guestBannerText').textContent =
-      `${guestSession.displayName} · Modo Invitado Efímero (se borra al cerrar)`;
-    topWipeBtn.textContent = 'Eliminar cuenta y salir';
-    secSignOutTitle.textContent = 'Eliminar cuenta de invitado';
-    secSignOutDesc.textContent = 'Destruye claves ECDH, mensajes, llamadas y caché de la sesión inmediatamente.';
-    secWipeBtn.textContent = 'Eliminar cuenta invitado y salir';
-    document.getElementById('secEmail').textContent = 'Sesión temporal en memoria RAM';
+      currentLang === 'en'
+        ? `${guestSession.displayName} · Ephemeral Guest Mode (wipes on close)`
+        : `${guestSession.displayName} · Modo Invitado Efímero (se borra al cerrar)`;
+    topWipeBtn.textContent = currentLang === 'en' ? 'Wipe & exit' : 'Eliminar cuenta y salir';
+    secSignOutTitle.textContent = currentLang === 'en' ? 'Wipe Guest Account' : 'Eliminar cuenta de invitado';
+    secSignOutDesc.textContent =
+      currentLang === 'en'
+        ? 'Destroys ECDH keys, messages, calls, and session cache immediately.'
+        : 'Destruye claves ECDH, mensajes, llamadas y caché de la sesión inmediatamente.';
+    secWipeBtn.textContent = currentLang === 'en' ? 'Wipe guest & exit' : 'Eliminar cuenta invitado y salir';
+    document.getElementById('secEmail').textContent =
+      currentLang === 'en' ? 'Temporary RAM session' : 'Sesión temporal en memoria RAM';
+    if (studyCard) studyCard.classList.add('hidden');
+  } else if (guestSession.accountKind === 'santa_elena_study') {
+    topbar.classList.add('saved-topbar');
+    const campusTitle = campusInfo
+      ? (currentLang === 'en' ? campusInfo.labelEn : campusInfo.labelEs)
+      : 'Santa Elena';
+    document.getElementById('guestBannerText').textContent =
+      `Santa Elena Estudio · ${guestSession.displayName} · ${campusTitle}`;
+    topWipeBtn.textContent = currentLang === 'en' ? 'Sign out' : 'Cerrar sesión';
+    secSignOutTitle.textContent = currentLang === 'en' ? 'Sign out' : 'Cerrar sesión';
+    secSignOutDesc.textContent =
+      currentLang === 'en'
+        ? 'Your study chats stay saved on this computer by name and campus.'
+        : 'Tus chats con maestras quedan guardados en este equipo solo con tu nombre y sede.';
+    secWipeBtn.textContent = currentLang === 'en' ? 'Sign out' : 'Cerrar sesión';
+    document.getElementById('secEmail').textContent = `Colegio Santa Elena · ${campusTitle}`;
+    if (studyCard) {
+      studyCard.classList.remove('hidden');
+      document.getElementById('secSantaElenaCampusLabel').textContent =
+        campusInfo
+          ? `${currentLang === 'en' ? campusInfo.labelEn : campusInfo.labelEs} · ${currentLang === 'en' ? campusInfo.addressEn : campusInfo.addressEs}`
+          : '-';
+      document.getElementById('switchCampusMvdBtn').classList.toggle('active', guestSession.campusId === 'montevideo_malvin');
+      document.getElementById('switchCampusLagBtn').classList.toggle('active', guestSession.campusId === 'lagomar');
+    }
   } else {
     topbar.classList.add('saved-topbar');
     document.getElementById('guestBannerText').textContent =
-      `Cuenta guardada · ${guestSession.displayName}`;
-    topWipeBtn.textContent = 'Cerrar sesión';
-    secSignOutTitle.textContent = 'Cerrar sesión de mi cuenta';
-    secSignOutDesc.textContent = 'Tus datos quedan guardados en este equipo y podés volver a entrar con tu nombre y contraseña.';
-    secWipeBtn.textContent = 'Cerrar sesión';
-    document.getElementById('secEmail').textContent = 'Cuenta con nombre y contraseña guardada';
+      currentLang === 'en'
+        ? `Saved account · ${guestSession.displayName}`
+        : `Cuenta guardada · ${guestSession.displayName}`;
+    topWipeBtn.textContent = currentLang === 'en' ? 'Sign out' : 'Cerrar sesión';
+    secSignOutTitle.textContent = currentLang === 'en' ? 'Sign out of account' : 'Cerrar sesión de mi cuenta';
+    secSignOutDesc.textContent =
+      currentLang === 'en'
+        ? 'Your data stays saved on this computer and you can sign back in with your name and password.'
+        : 'Tus datos quedan guardados en este equipo y podés volver a entrar con tu nombre y contraseña.';
+    secWipeBtn.textContent = currentLang === 'en' ? 'Sign out' : 'Cerrar sesión';
+    document.getElementById('secEmail').textContent =
+      currentLang === 'en' ? 'Saved account (name & password)' : 'Cuenta con nombre y contraseña guardada';
+    if (studyCard) studyCard.classList.add('hidden');
   }
 
   document.getElementById('secDisplayName').textContent = guestSession.displayName;
-  document.getElementById('secUid').textContent = guestSession.uid;
+  const secAvatar = document.getElementById('secAvatarCircle');
+  if (secAvatar) secAvatar.textContent = getInitials(guestSession.displayName);
+  document.getElementById('secPhoneNumber').textContent = guestSession.phoneNumber || '098 222 456';
   document.getElementById('secFingerprint').textContent = guestSession.fingerprint;
   document.getElementById('secPubKey').textContent = guestSession.publicKeyBase64;
   document.getElementById('shareLinkBox').textContent = getShareLink();
@@ -423,6 +769,8 @@ function syncSessionViews() {
   renderMyAdsList();
   renderActiveReelOrAd();
   syncNotificationSettingsUi();
+  setButtonIconLabel(document.getElementById('toggleMicBtn'), SVG_ICONS.mic, 'Micrófono');
+  setButtonIconLabel(document.getElementById('toggleCamBtn'), SVG_ICONS.cam, 'Cámara');
   showPushNotificationFeedback('');
 }
 
@@ -439,13 +787,28 @@ function renderChatList() {
   filtered.forEach((chat) => {
     const btn = document.createElement('button');
     btn.className = `chat-item${chat.id === activeChatId ? ' active' : ''}`;
+
+    const avatar = document.createElement('span');
+    avatar.className = `avatar-circle${chat.type === 'vault' ? ' vault' : ''}`;
+    avatar.textContent = getInitials(chat.title);
+
+    const body = document.createElement('div');
+    body.className = 'chat-item-body';
     const title = document.createElement('strong');
     title.textContent = chat.title;
     const sub = document.createElement('small');
     const last = chat.messages[chat.messages.length - 1];
-    sub.textContent = last ? last.plaintext : chat.type === 'vault' ? 'Bóveda cifrada' : `UID: ${chat.peerUid}`;
-    btn.appendChild(title);
-    btn.appendChild(sub);
+    const phoneDisplay = chat.peerPhone || normalizeShortNumberOrNull(chat.peerUid) || deriveShortPhoneNumber(chat.peerUid || chat.id);
+    sub.textContent = last
+      ? last.plaintext
+      : chat.type === 'vault'
+        ? (currentLang === 'en' ? 'Encrypted vault' : 'Bóveda cifrada')
+        : phoneDisplay;
+    body.appendChild(title);
+    body.appendChild(sub);
+
+    btn.appendChild(avatar);
+    btn.appendChild(body);
     btn.addEventListener('click', () => {
       activeChatId = chat.id;
       renderChatList();
@@ -458,23 +821,42 @@ function renderChatList() {
 function renderActiveChat() {
   const chat = chats.find((c) => c.id === activeChatId);
   if (!chat) return;
+  const activeAvatar = document.getElementById('activeChatAvatar');
+  if (activeAvatar) {
+    activeAvatar.textContent = getInitials(chat.title);
+    activeAvatar.className = `avatar-circle${chat.type === 'vault' ? ' vault' : ''}`;
+  }
   document.getElementById('activeChatTitle').textContent = chat.title;
+  const phoneDisplay = chat.peerPhone || normalizeShortNumberOrNull(chat.peerUid) || deriveShortPhoneNumber(chat.peerUid || chat.id);
   document.getElementById('activeChatSubtitle').textContent =
-    chat.type === 'vault' ? 'Bóveda AES-256-GCM · Solo en RAM' : `Contacto UID: ${chat.peerUid} · AES-256-GCM`;
+    chat.type === 'vault'
+      ? `AES-256-GCM · ${guestSession?.phoneNumber || phoneDisplay}`
+      : chat.type === 'teacher'
+        ? `Santa Elena · ${phoneDisplay} · AES-256-GCM`
+        : `${phoneDisplay} · AES-256-GCM`;
 
   const container = document.getElementById('messagesList');
   container.innerHTML = '';
   if (chat.messages.length === 0) {
     const empty = document.createElement('p');
     empty.className = 'muted';
-    empty.textContent = 'Escribí un mensaje o adjuntá un archivo para cifrarlo con AES-256-GCM.';
+    empty.textContent =
+      currentLang === 'en'
+        ? 'Write a message or attach a file to encrypt it with AES-256-GCM.'
+        : 'Escribí un mensaje o adjuntá un archivo para cifrarlo con AES-256-GCM.';
     container.appendChild(empty);
     return;
   }
 
   chat.messages.forEach((m) => {
     const card = document.createElement('div');
-    card.className = 'msg-card';
+    card.className = `msg-card${m.incoming ? ' incoming' : ''}`;
+    if (m.incoming && m.senderName) {
+      const senderEl = document.createElement('div');
+      senderEl.className = 'msg-sender';
+      senderEl.textContent = m.senderName;
+      card.appendChild(senderEl);
+    }
     const text = document.createElement('div');
     text.textContent = m.plaintext;
     card.appendChild(text);
@@ -492,16 +874,19 @@ function renderActiveChat() {
 
 async function sendEncryptedText(plaintext) {
   const chat = chats.find((c) => c.id === activeChatId);
-  if (!guestSession || !chat || !plaintext.trim()) return;
+  const cleanText = String(plaintext || '').trim();
+  if (!guestSession || !chat || !cleanText) return;
   const iv = crypto.getRandomValues(new Uint8Array(12));
-  const encoded = new TextEncoder().encode(plaintext.trim());
+  const encoded = new TextEncoder().encode(cleanText);
   const ciphertext = await crypto.subtle.encrypt(
     { name: 'AES-GCM', iv },
     guestSession.aesKey,
     encoded
   );
   chat.messages.push({
-    plaintext: plaintext.trim(),
+    incoming: false,
+    senderName: guestSession.displayName,
+    plaintext: cleanText,
     ciphertextPreview: toBase64(ciphertext).slice(0, 32) + '...',
     ivPreview: toBase64(iv),
     time: new Date().toLocaleTimeString()
@@ -509,6 +894,24 @@ async function sendEncryptedText(plaintext) {
   renderChatList();
   renderActiveChat();
   persistCurrentAccountState();
+
+  // If chatting with a Santa Elena teacher, trigger an interactive reply
+  const teacher = SANTA_ELENA_TEACHERS.find(
+    (t) => t.uid === chat.peerUid || chat.title.toLowerCase().includes(t.name.toLowerCase())
+  );
+  if (teacher) {
+    const targetChatId = chat.id;
+    const replyText = buildOfflineTeacherReply(teacher, guestSession.displayName, cleanText);
+    setTimeout(() => {
+      if (guestSession) {
+        receiveIncomingEncryptedMessage({
+          chatId: targetChatId,
+          senderName: teacher.name,
+          plaintext: replyText
+        });
+      }
+    }, 650);
+  }
 }
 
 async function receiveIncomingEncryptedMessage({ chatId, senderName, plaintext }) {
@@ -523,6 +926,8 @@ async function receiveIncomingEncryptedMessage({ chatId, senderName, plaintext }
     new TextEncoder().encode(cleanText)
   );
   targetChat.messages.push({
+    incoming: true,
+    senderName: senderName || targetChat.title,
     plaintext: cleanText,
     ciphertextPreview: toBase64(ciphertext).slice(0, 32) + '...',
     ivPreview: toBase64(iv),
@@ -535,7 +940,7 @@ async function receiveIncomingEncryptedMessage({ chatId, senderName, plaintext }
   persistCurrentAccountState();
   await notifyNewMessage({
     chatId: targetChat.id,
-    title: `Nuevo mensaje · ${senderName || targetChat.title}`,
+    title: `${senderName || targetChat.title}`,
     body: cleanText.slice(0, 120)
   });
 }
@@ -656,14 +1061,29 @@ function startProceduralCanvasAnimation(canvasEl, reel) {
     }
     ctx.stroke();
 
-    // Center AI Studio emblem
-    ctx.fillStyle = 'rgba(255,255,255,0.92)';
-    ctx.font = 'bold 28px sans-serif';
+    // Center AI Studio vector sparkle emblem
+    const cx = w / 2;
+    const cy = h * 0.32;
+    const spR = 26;
+    ctx.save();
+    ctx.fillStyle = c1;
+    ctx.beginPath();
+    ctx.moveTo(cx, cy - spR);
+    ctx.quadraticCurveTo(cx + 4, cy - 4, cx + spR, cy);
+    ctx.quadraticCurveTo(cx + 4, cy + 4, cx, cy + spR);
+    ctx.quadraticCurveTo(cx - 4, cy + 4, cx - spR, cy);
+    ctx.quadraticCurveTo(cx - 4, cy - 4, cx, cy - spR);
+    ctx.closePath();
+    ctx.fill();
+    ctx.restore();
+
+    ctx.fillStyle = 'rgba(255,255,255,0.94)';
+    ctx.font = 'bold 26px sans-serif';
     ctx.textAlign = 'center';
-    ctx.fillText('✨ FacuIA Short', w / 2, h * 0.38);
-    ctx.fillStyle = 'rgba(220,235,248,0.8)';
+    ctx.fillText('FacuIA Short', w / 2, h * 0.40);
+    ctx.fillStyle = 'rgba(220,235,248,0.82)';
     ctx.font = '18px sans-serif';
-    ctx.fillText(reel.title.slice(0, 34), w / 2, h * 0.43);
+    ctx.fillText(reel.title.slice(0, 34), w / 2, h * 0.45);
 
     activeCanvasAnimId = requestAnimationFrame(drawFrame);
   }
@@ -683,7 +1103,7 @@ function renderActiveReelOrAd() {
     nextBtn.disabled = true;
     document.getElementById('reelAuthorText').textContent = '@Facuedu.uy';
     document.getElementById('reelTitleText').textContent = 'Sin Reels disponibles';
-    document.getElementById('reelCaptionText').textContent = 'Subí un video o tocá ✨ Sorpresa IA para crear un Short.';
+    document.getElementById('reelCaptionText').textContent = 'Subí un video o tocá Sorpresa IA para crear un Short.';
     return;
   }
 
@@ -708,8 +1128,8 @@ function renderActiveReelOrAd() {
   const muteBtn = document.getElementById('reelMuteBtn');
   const playBtn = document.getElementById('reelPlayPauseBtn');
 
-  muteBtn.textContent = reelsMuted ? '🔇' : '🔊';
-  playBtn.textContent = reelsPaused ? '▶️' : '⏸️';
+  muteBtn.innerHTML = reelsMuted ? SVG_ICONS.volumeOff : SVG_ICONS.volumeUp;
+  playBtn.innerHTML = reelsPaused ? SVG_ICONS.play : SVG_ICONS.pause;
 
   if (entry.kind === 'ad') {
     const ad = entry.item;
@@ -752,7 +1172,7 @@ function renderActiveReelOrAd() {
     }
   } else {
     const reel = entry.item;
-    badgeEl.textContent = reel.sourceType === 'ai_generated' ? '🤖 SHORT IA' : '🎬 VIDEO USUARIO';
+    badgeEl.textContent = reel.sourceType === 'ai_generated' ? 'SHORT IA' : 'VIDEO USUARIO';
     badgeEl.classList.remove('sponsored');
     authorEl.textContent = `@${reel.authorName}`;
     titleEl.textContent = reel.title;
@@ -828,9 +1248,9 @@ function generateAiShortItem({ customIdea = '', autoSpawned = false }) {
     document.getElementById('reelsGeneratingBadge').classList.add('hidden');
     if (!autoSpawned) {
       currentFeedIndex = 0;
-      showReelsBanner(`✨ Nuevo Short IA publicado: "${title}"`);
+      showReelsBanner(`Nuevo Short IA publicado: "${title}"`);
     } else {
-      showReelsBanner('🤖 FacuIA agregó un nuevo Short automático al feed.');
+      showReelsBanner('FacuIA agregó un nuevo Short automático al feed.');
     }
     if (document.getElementById('tab-reels').classList.contains('active')) {
       renderActiveReelOrAd();
@@ -919,7 +1339,7 @@ function renderMyAdsList() {
         : ad.billingStatus === 'pending_payment'
           ? `Pendiente de pago (${AD_TIERS[ad.durationTier]?.priceLabel || ''})`
           : 'Pausado';
-    meta.textContent = `${statusLabel} · 🎬 ${ad.videoFileName} · ${ad.impressions} vistas`;
+    meta.textContent = `${statusLabel} · Video: ${ad.videoFileName} · ${ad.impressions} vistas`;
     info.appendChild(title);
     info.appendChild(meta);
 
@@ -975,7 +1395,7 @@ function rewritePhraseLocally(text, tone) {
     case 'formal':
       return `Estimado/a, le escribo para comentarle lo siguiente: ${clean}. Quedo a su disposición. Saludos cordiales.`;
     case 'casual':
-      return `¡Bo! Te cuento: ${clean} 😉 Avisame qué te parece.`;
+      return `¡Bo! Te cuento: ${clean}. Avisame qué te parece.`;
     case 'concise':
       return clean.split(/\s+/).slice(0, 14).join(' ') + (clean.split(/\s+/).length > 14 ? '...' : '');
     case 'persuasive':
@@ -999,7 +1419,7 @@ function renderAiChatHistory() {
     row.style.flexDirection = 'column';
     row.style.gap = '4px';
     const roleEl = document.createElement('strong');
-    roleEl.textContent = msg.role === 'user' ? 'Vos' : '✨ FacuIA';
+    roleEl.textContent = msg.role === 'user' ? 'Vos' : 'FacuIA';
     const bodyEl = document.createElement('div');
     bodyEl.textContent = msg.text;
     row.appendChild(roleEl);
@@ -1135,45 +1555,184 @@ async function wipeAndReturnToLogin() {
   await refreshSavedAccountsList();
 }
 
-let authRegisterMode = true;
+let authMode = 'register'; // 'register' | 'login' | 'study'
 
-function setAuthMode(registerMode) {
-  authRegisterMode = Boolean(registerMode);
-  document.getElementById('modeRegisterBtn').classList.toggle('active', authRegisterMode);
-  document.getElementById('modeLoginBtn').classList.toggle('active', !authRegisterMode);
-  document.getElementById('accountSubmitBtn').textContent = authRegisterMode
-    ? 'Crear y guardar cuenta'
-    : 'Entrar a mi cuenta';
+function setAuthMode(mode) {
+  authMode = mode === 'login' || mode === 'study' ? mode : 'register';
+  document.getElementById('modeRegisterBtn').classList.toggle('active', authMode === 'register');
+  document.getElementById('modeLoginBtn').classList.toggle('active', authMode === 'login');
+  document.getElementById('modeSantaElenaBtn').classList.toggle('active', authMode === 'study');
+
+  const standardWrap = document.getElementById('standardAuthWrap');
+  const studyForm = document.getElementById('studyAuthForm');
+  if (authMode === 'study') {
+    standardWrap.classList.add('hidden');
+    studyForm.classList.remove('hidden');
+  } else {
+    standardWrap.classList.remove('hidden');
+    studyForm.classList.add('hidden');
+  }
+
+  const submitBtn = document.getElementById('accountSubmitBtn');
+  if (submitBtn) {
+    submitBtn.textContent =
+      authMode === 'register'
+        ? (currentLang === 'en' ? 'Create and save account' : 'Crear y guardar cuenta')
+        : (currentLang === 'en' ? 'Sign in' : 'Entrar a mi cuenta');
+  }
   setAuthError('');
+}
+
+function selectStudyCampus(campusId) {
+  selectedStudyCampus = SANTA_ELENA_CAMPUSES[campusId] ? campusId : null;
+  document.getElementById('campusMontevideoBtn').classList.toggle('active', selectedStudyCampus === 'montevideo_malvin');
+  document.getElementById('campusLagomarBtn').classList.toggle('active', selectedStudyCampus === 'lagomar');
+  setAuthError('');
+}
+
+function applyLanguageUi() {
+  const t = I18N[currentLang] || I18N.es;
+  document.documentElement.lang = currentLang;
+
+  const setTxt = (id, val) => {
+    const el = document.getElementById(id);
+    if (el) el.textContent = val;
+  };
+
+  setTxt('authSubtitleText', t.authSubtitle);
+  setTxt('modeRegisterBtn', t.modeRegister);
+  setTxt('modeLoginBtn', t.modeLogin);
+  setTxt('modeSantaElenaBtn', t.modeStudy);
+  setTxt('savedAccountsLabel', t.savedAccounts);
+  setTxt('savedStudyLabel', t.savedStudy);
+  setTxt('studyIntroTitle', t.studyIntroTitle);
+  setTxt('studyIntroDesc', t.studyIntroDesc);
+  const studyNameEl = document.getElementById('studyNameInput');
+  if (studyNameEl) studyNameEl.placeholder = t.studyNamePh;
+  setTxt('studySubmitBtn', t.studyEnterBtn);
+  setTxt('enterGuestBtn', t.guestBtn);
+  setTxt('authNoteText', t.authNote);
+
+  setTxt('campusMvdTitle', currentLang === 'en' ? SANTA_ELENA_CAMPUSES.montevideo_malvin.labelEn : SANTA_ELENA_CAMPUSES.montevideo_malvin.labelEs);
+  setTxt('campusMvdAddr', currentLang === 'en' ? SANTA_ELENA_CAMPUSES.montevideo_malvin.addressEn : SANTA_ELENA_CAMPUSES.montevideo_malvin.addressEs);
+  setTxt('campusLagTitle', currentLang === 'en' ? SANTA_ELENA_CAMPUSES.lagomar.labelEn : SANTA_ELENA_CAMPUSES.lagomar.labelEs);
+  setTxt('campusLagAddr', currentLang === 'en' ? SANTA_ELENA_CAMPUSES.lagomar.addressEn : SANTA_ELENA_CAMPUSES.lagomar.addressEs);
+
+  const railLabels = {
+    chats: t.railChats,
+    reels: t.railReels,
+    calls: t.railCalls,
+    facuia: t.railFacuIa,
+    builds: t.railBuilds,
+    security: t.railConfig
+  };
+  document.querySelectorAll('.rail-btn[data-tab]').forEach((btn) => {
+    const span = btn.querySelector('span:last-child');
+    if (span && railLabels[btn.dataset.tab]) span.textContent = railLabels[btn.dataset.tab];
+  });
+  const exitSpan = document.querySelector('#railWipeBtn span:last-child');
+  if (exitSpan) exitSpan.textContent = t.railExit;
+
+  setTxt('filterAllChip', t.filterAll);
+  setTxt('filterDirectChip', t.filterDirect);
+  setTxt('filterTeachersChip', t.filterTeachers);
+  setTxt('filterVaultChip', t.filterVault);
+  setTxt('newChatToggleBtn', t.newChatBtn);
+  const searchEl = document.getElementById('chatSearchInput');
+  if (searchEl) searchEl.placeholder = t.searchChatsPh;
+  const msgEl = document.getElementById('msgInput');
+  if (msgEl) msgEl.placeholder = t.msgPlaceholder;
+  setTxt('secLanguageTitle', t.secLangTitle);
+  setTxt('secLanguageDesc', t.secLangDesc);
+  setTxt('secSantaElenaTitle', t.secStudyTitle);
+  setTxt('secLabelPhone', t.secPhoneLabel);
+  setTxt('secLabelAccount', t.secAccountLabel);
+  setTxt('secLabelType', t.secTypeLabel);
+
+  ['authLangEsBtn', 'settingsLangEsBtn'].forEach((id) => {
+    document.getElementById(id)?.classList.toggle('active', currentLang === 'es');
+  });
+  ['authLangEnBtn', 'settingsLangEnBtn'].forEach((id) => {
+    document.getElementById(id)?.classList.toggle('active', currentLang === 'en');
+  });
+
+  setAuthMode(authMode);
+  if (guestSession) {
+    syncSessionViews();
+  }
+}
+
+function selectAppLanguage(lang, markSelected = true) {
+  currentLang = lang === 'en' ? 'en' : 'es';
+  localStorage.setItem('facuedu_lang', currentLang);
+  if (markSelected) {
+    localStorage.setItem('facuedu_lang_selected', '1');
+    document.getElementById('firstLaunchLangModal')?.classList.add('hidden');
+  }
+  applyLanguageUi();
 }
 
 async function refreshSavedAccountsList() {
   const wrap = document.getElementById('savedAccountsWrap');
   const list = document.getElementById('savedAccountsList');
+  const studyWrap = document.getElementById('savedStudyAccountsWrap');
+  const studyList = document.getElementById('savedStudyAccountsList');
   if (!wrap || !list) return;
   if (!window.desktopPlatform || typeof window.desktopPlatform.listLocalAccounts !== 'function') {
     wrap.classList.add('hidden');
+    if (studyWrap) studyWrap.classList.add('hidden');
     return;
   }
   const accounts = await window.desktopPlatform.listLocalAccounts();
   list.innerHTML = '';
-  if (!Array.isArray(accounts) || accounts.length === 0) {
+  if (studyList) studyList.innerHTML = '';
+
+  const standardAccounts = Array.isArray(accounts)
+    ? accounts.filter((a) => a.accountKind !== 'santa_elena_study')
+    : [];
+  const studyAccounts = Array.isArray(accounts)
+    ? accounts.filter((a) => a.accountKind === 'santa_elena_study')
+    : [];
+
+  if (standardAccounts.length === 0) {
     wrap.classList.add('hidden');
-    return;
-  }
-  wrap.classList.remove('hidden');
-  accounts.forEach((acct) => {
-    const chip = document.createElement('button');
-    chip.type = 'button';
-    chip.className = 'chip';
-    chip.textContent = acct.displayName;
-    chip.addEventListener('click', () => {
-      setAuthMode(false);
-      document.getElementById('accountNameInput').value = acct.displayName;
-      document.getElementById('accountPasswordInput').focus();
+  } else {
+    wrap.classList.remove('hidden');
+    standardAccounts.forEach((acct) => {
+      const chip = document.createElement('button');
+      chip.type = 'button';
+      chip.className = 'chip';
+      chip.textContent = `${acct.displayName} · ${acct.phoneNumber || ''}`;
+      chip.addEventListener('click', () => {
+        setAuthMode('login');
+        document.getElementById('accountNameInput').value = acct.displayName;
+        document.getElementById('accountPasswordInput').focus();
+      });
+      list.appendChild(chip);
     });
-    list.appendChild(chip);
-  });
+  }
+
+  if (studyWrap && studyList) {
+    if (studyAccounts.length === 0) {
+      studyWrap.classList.add('hidden');
+    } else {
+      studyWrap.classList.remove('hidden');
+      studyAccounts.forEach((acct) => {
+        const campus = SANTA_ELENA_CAMPUSES[acct.campusId];
+        const campusShort = campus ? (currentLang === 'en' ? campus.shortEn : campus.shortEs) : '';
+        const chip = document.createElement('button');
+        chip.type = 'button';
+        chip.className = 'chip';
+        chip.textContent = `${acct.displayName}${campusShort ? ` · ${campusShort}` : ''}`;
+        chip.addEventListener('click', () => {
+          setAuthMode('study');
+          document.getElementById('studyNameInput').value = acct.displayName;
+          if (acct.campusId) selectStudyCampus(acct.campusId);
+        });
+        studyList.appendChild(chip);
+      });
+    }
+  }
 }
 
 async function openAuthenticatedShell(account) {
@@ -1184,12 +1743,25 @@ async function openAuthenticatedShell(account) {
 }
 
 // Event Wiring
-document.getElementById('modeRegisterBtn').addEventListener('click', () => setAuthMode(true));
-document.getElementById('modeLoginBtn').addEventListener('click', () => setAuthMode(false));
+document.getElementById('chooseSpanishFirstBtn').addEventListener('click', () => selectAppLanguage('es', true));
+document.getElementById('chooseEnglishFirstBtn').addEventListener('click', () => selectAppLanguage('en', true));
+document.getElementById('authLangEsBtn').addEventListener('click', () => selectAppLanguage('es', true));
+document.getElementById('authLangEnBtn').addEventListener('click', () => selectAppLanguage('en', true));
+document.getElementById('settingsLangEsBtn').addEventListener('click', () => selectAppLanguage('es', true));
+document.getElementById('settingsLangEnBtn').addEventListener('click', () => selectAppLanguage('en', true));
+
+document.getElementById('modeRegisterBtn').addEventListener('click', () => setAuthMode('register'));
+document.getElementById('modeLoginBtn').addEventListener('click', () => setAuthMode('login'));
+document.getElementById('modeSantaElenaBtn').addEventListener('click', () => setAuthMode('study'));
+
+document.getElementById('campusMontevideoBtn').addEventListener('click', () => selectStudyCampus('montevideo_malvin'));
+document.getElementById('campusLagomarBtn').addEventListener('click', () => selectStudyCampus('lagomar'));
 
 document.getElementById('toggleAccountPasswordBtn').addEventListener('click', () => {
   const pwInput = document.getElementById('accountPasswordInput');
-  pwInput.type = pwInput.type === 'password' ? 'text' : 'password';
+  const show = pwInput.type === 'password';
+  pwInput.type = show ? 'text' : 'password';
+  document.getElementById('toggleAccountPasswordBtn').innerHTML = show ? SVG_ICONS.eyeOff : SVG_ICONS.eye;
 });
 
 document.getElementById('accountAuthForm').addEventListener('submit', async (e) => {
@@ -1205,7 +1777,7 @@ document.getElementById('accountAuthForm').addEventListener('submit', async (e) 
   submitBtn.disabled = true;
   try {
     const payload = { name: nameInput.value, password: pwInput.value };
-    const res = authRegisterMode
+    const res = authMode === 'register'
       ? await window.desktopPlatform.registerLocalAccount(payload)
       : await window.desktopPlatform.loginLocalAccount(payload);
     if (res && res.ok && res.account) {
@@ -1213,6 +1785,47 @@ document.getElementById('accountAuthForm').addEventListener('submit', async (e) 
       await openAuthenticatedShell(res.account);
     } else {
       setAuthError((res && res.error) || 'No se pudo validar la cuenta.');
+    }
+  } finally {
+    submitBtn.disabled = false;
+  }
+});
+
+document.getElementById('studyAuthForm').addEventListener('submit', async (e) => {
+  e.preventDefault();
+  setAuthError('');
+  const t = I18N[currentLang] || I18N.es;
+  const nameInput = document.getElementById('studyNameInput');
+  const name = nameInput.value.trim();
+  if (!selectedStudyCampus) {
+    setAuthError(t.campusError);
+    return;
+  }
+  if (name.length < 2 || name.length > 50) {
+    setAuthError(t.nameError);
+    return;
+  }
+  const submitBtn = document.getElementById('studySubmitBtn');
+  submitBtn.disabled = true;
+  try {
+    if (window.desktopPlatform && typeof window.desktopPlatform.registerStudyAccount === 'function') {
+      const res = await window.desktopPlatform.registerStudyAccount({
+        name,
+        campusId: selectedStudyCampus
+      });
+      if (res && res.ok && res.account) {
+        await openAuthenticatedShell(res.account);
+      } else {
+        setAuthError((res && res.error) || t.campusError);
+      }
+    } else {
+      await openAuthenticatedShell({
+        uid: `study_${crypto.randomUUID().replace(/-/g, '').slice(0, 12)}`,
+        displayName: name,
+        phoneNumber: deriveShortPhoneNumber(name),
+        accountKind: 'santa_elena_study',
+        campusId: selectedStudyCampus
+      });
     }
   } finally {
     submitBtn.disabled = false;
@@ -1251,12 +1864,17 @@ document.getElementById('createChatConfirmBtn').addEventListener('click', () => 
   const title = titleInput.value.trim();
   if (!title) return;
   const peerRaw = peerInput.value.trim();
-  const id = `chat_${crypto.randomUUID().slice(0, 8)}`;
+  const normalizedPhone = normalizeShortNumberOrNull(peerRaw) || deriveShortPhoneNumber(peerRaw || title);
+  const teacherMatch = SANTA_ELENA_TEACHERS.find(
+    (t) => t.uid === peerRaw || t.phoneNumber === normalizedPhone
+  );
+  const id = teacherMatch ? `study_${teacherMatch.uid}` : `chat_${crypto.randomUUID().slice(0, 8)}`;
   chats.unshift({
     id,
-    title,
-    type: peerRaw ? 'direct' : 'vault',
-    peerUid: peerRaw || guestSession.uid,
+    title: teacherMatch ? `${teacherMatch.name} · ${currentLang === 'en' ? teacherMatch.subjectEn : teacherMatch.subjectEs}` : title,
+    type: teacherMatch ? 'teacher' : (peerRaw ? 'direct' : 'vault'),
+    peerUid: teacherMatch ? teacherMatch.uid : (peerRaw || guestSession.uid),
+    peerPhone: teacherMatch ? teacherMatch.phoneNumber : (peerRaw ? normalizedPhone : guestSession.phoneNumber),
     messages: []
   });
   activeChatId = id;
@@ -1310,7 +1928,7 @@ document.getElementById('docInput').addEventListener('change', async (e) => {
     .map((b) => b.toString(16).padStart(2, '0'))
     .join('')
     .slice(0, 24);
-  await sendEncryptedText(`📎 Documento cifrado: ${file.name} (${file.size} bytes) · SHA-256: ${hex}...`);
+  await sendEncryptedText(`Documento cifrado: ${file.name} (${file.size} bytes) · SHA-256: ${hex}...`);
   e.target.value = '';
 });
 
@@ -1318,7 +1936,7 @@ document.getElementById('docInput').addEventListener('change', async (e) => {
 document.getElementById('toggleAiAutoBtn').addEventListener('click', () => {
   autoAiReelsEnabled = !autoAiReelsEnabled;
   const btn = document.getElementById('toggleAiAutoBtn');
-  btn.textContent = autoAiReelsEnabled ? '🤖 IA Auto: ON' : '🤖 IA Auto: OFF';
+  btn.textContent = autoAiReelsEnabled ? 'IA Auto: ON' : 'IA Auto: OFF';
   btn.classList.toggle('btn-primary-sm', autoAiReelsEnabled);
   btn.classList.toggle('btn-ghost-sm', !autoAiReelsEnabled);
   showReelsBanner(autoAiReelsEnabled ? 'IA Auto activada para Reels.' : 'IA Auto pausada.');
@@ -1416,7 +2034,7 @@ document.getElementById('reelMuteBtn').addEventListener('click', () => {
   reelsMuted = !reelsMuted;
   const videoEl = document.getElementById('reelVideoEl');
   videoEl.muted = reelsMuted;
-  document.getElementById('reelMuteBtn').textContent = reelsMuted ? '🔇' : '🔊';
+  document.getElementById('reelMuteBtn').innerHTML = reelsMuted ? SVG_ICONS.volumeOff : SVG_ICONS.volumeUp;
 });
 
 document.getElementById('reelPlayPauseBtn').addEventListener('click', () => {
@@ -1426,7 +2044,7 @@ document.getElementById('reelPlayPauseBtn').addEventListener('click', () => {
     if (reelsPaused) videoEl.pause();
     else videoEl.play().catch(() => {});
   }
-  document.getElementById('reelPlayPauseBtn').textContent = reelsPaused ? '▶️' : '⏸️';
+  document.getElementById('reelPlayPauseBtn').innerHTML = reelsPaused ? SVG_ICONS.play : SVG_ICONS.pause;
 });
 
 document.getElementById('reelLikeBtn').addEventListener('click', () => {
@@ -1472,7 +2090,10 @@ document.getElementById('adVideoInput').addEventListener('change', (e) => {
   if (!file) return;
   pendingAdVideoUrl = registerObjectUrl(URL.createObjectURL(file));
   pendingAdVideoName = file.name;
-  document.getElementById('adVideoStatusText').textContent = `✅ Video listo: ${file.name}`;
+  const statusEl = document.getElementById('adVideoStatusText');
+  statusEl.textContent = `Video listo: ${file.name}`;
+  statusEl.classList.remove('status-warn');
+  statusEl.classList.add('status-ok');
   document.getElementById('createAdCampaignBtn').disabled = false;
   showAdFormFeedback('');
 });
@@ -1485,11 +2106,11 @@ document.getElementById('createAdCampaignBtn').addEventListener('click', () => {
   const targetUrl = document.getElementById('adUrlInput').value.trim();
 
   if (!pendingAdVideoUrl) {
-    showAdFormFeedback('⚠️ Para crear un anuncio es obligatorio adjuntar un video.');
+    showAdFormFeedback('Para crear un anuncio es obligatorio adjuntar un video.');
     return;
   }
   if (!headline) {
-    showAdFormFeedback('⚠️ Escribí un título para el anuncio.');
+    showAdFormFeedback('Escribí un título para el anuncio.');
     return;
   }
 
@@ -1518,7 +2139,10 @@ document.getElementById('createAdCampaignBtn').addEventListener('click', () => {
   pendingAdVideoUrl = '';
   pendingAdVideoName = '';
   document.getElementById('adVideoInput').value = '';
-  document.getElementById('adVideoStatusText').textContent = '⚠️ Video obligatorio para crear el anuncio';
+  const statusEl = document.getElementById('adVideoStatusText');
+  statusEl.textContent = 'Video obligatorio para crear el anuncio';
+  statusEl.classList.remove('status-ok');
+  statusEl.classList.add('status-warn');
   document.getElementById('createAdCampaignBtn').disabled = true;
   document.getElementById('adHeadlineInput').value = '';
   document.getElementById('adBodyInput').value = '';
@@ -1594,7 +2218,11 @@ document.getElementById('toggleMicBtn').addEventListener('click', () => {
       t.enabled = micEnabled;
     });
   }
-  document.getElementById('toggleMicBtn').textContent = micEnabled ? '🎙️ Micrófono' : '🔇 Silenciado';
+  setButtonIconLabel(
+    document.getElementById('toggleMicBtn'),
+    micEnabled ? SVG_ICONS.mic : SVG_ICONS.micOff,
+    micEnabled ? 'Micrófono' : 'Silenciado'
+  );
 });
 
 document.getElementById('toggleCamBtn').addEventListener('click', () => {
@@ -1604,7 +2232,11 @@ document.getElementById('toggleCamBtn').addEventListener('click', () => {
       t.enabled = camEnabled;
     });
   }
-  document.getElementById('toggleCamBtn').textContent = camEnabled ? '📷 Cámara' : '🚫 Cámara off';
+  setButtonIconLabel(
+    document.getElementById('toggleCamBtn'),
+    camEnabled ? SVG_ICONS.cam : SVG_ICONS.camOff,
+    camEnabled ? 'Cámara' : 'Cámara off'
+  );
 });
 
 document.getElementById('copyShareLinkBtn').addEventListener('click', async () => {
@@ -1664,7 +2296,7 @@ async function handleZipConversion(filterExtensions = []) {
   boxEl.innerHTML = '';
   const entries = Array.isArray(result.entries) ? result.entries : [];
   if (entries.length === 0) {
-    statusEl.textContent = `No se encontraron instaladores (.exe, .dmg, .pkg, .AppImage, .deb, .apk, .ipa) en ${result.archiveName}.`;
+    statusEl.textContent = `No se encontraron instaladores (.exe, .dmg, .pkg, .AppImage, .deb, .apk, .ipa, .html) en ${result.archiveName}.`;
     return;
   }
 
@@ -1761,6 +2393,37 @@ document.getElementById('testNotificationBtn').addEventListener('click', async (
     showPushNotificationFeedback('Notificación no soportada en este entorno.');
   }
 });
+
+document.getElementById('copyPhoneNumberBtn')?.addEventListener('click', async () => {
+  if (!guestSession?.phoneNumber) return;
+  await copyTextSafely(guestSession.phoneNumber);
+  const btn = document.getElementById('copyPhoneNumberBtn');
+  if (btn) {
+    btn.textContent = currentLang === 'en' ? 'Copied' : 'Copiado';
+    setTimeout(() => {
+      btn.textContent = currentLang === 'en' ? 'Copy' : 'Copiar';
+    }, 1500);
+  }
+});
+
+async function handleSwitchStudyCampus(newCampus) {
+  if (!guestSession || guestSession.accountKind !== 'santa_elena_study') return;
+  guestSession.campusId = newCampus;
+  if (window.desktopPlatform && typeof window.desktopPlatform.updateStudyCampus === 'function') {
+    await window.desktopPlatform.updateStudyCampus({ uid: guestSession.uid, campusId: newCampus });
+  }
+  ensureStudyTeachersSeeded(newCampus, guestSession.displayName);
+  syncSessionViews();
+  persistCurrentAccountState();
+}
+
+document.getElementById('switchCampusMvdBtn')?.addEventListener('click', () => handleSwitchStudyCampus('montevideo_malvin'));
+document.getElementById('switchCampusLagBtn')?.addEventListener('click', () => handleSwitchStudyCampus('lagomar'));
+
+if (localStorage.getItem('facuedu_lang_selected') !== '1') {
+  document.getElementById('firstLaunchLangModal')?.classList.remove('hidden');
+}
+applyLanguageUi();
 
 if (window.desktopPlatform) {
   document.getElementById('authPlatformInfo').textContent =

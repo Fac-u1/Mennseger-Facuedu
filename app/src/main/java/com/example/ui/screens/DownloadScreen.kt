@@ -61,6 +61,8 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.unit.dp
+import com.example.auth.PhoneNumberFormatter
+import com.example.i18n.AppStrings
 import com.example.media.ApkExportHelper
 import com.example.media.DocumentHelper
 import com.example.media.InstalledApkInfo
@@ -75,6 +77,8 @@ fun DownloadScreen(
     publicKeyFingerprint: String,
     publicKeyBase64: String,
     onOpenBuildsPortal: () -> Unit,
+    phoneNumber: String = PhoneNumberFormatter.deriveShortNumber(uid),
+    strings: AppStrings = AppStrings.ES,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
@@ -118,9 +122,9 @@ fun DownloadScreen(
             TopAppBar(
                 title = {
                     Column {
-                        Text("Descargar .APK", style = MaterialTheme.typography.titleLarge)
+                        Text(strings.downloadTitle, style = MaterialTheme.typography.titleLarge)
                         Text(
-                            text = "Instalador Android y compartir clave E2EE",
+                            text = strings.downloadSubtitle,
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary
                         )
@@ -476,7 +480,9 @@ fun DownloadScreen(
                     uid = uid,
                     displayName = displayName,
                     publicKeyFingerprint = publicKeyFingerprint,
-                    publicKeyBase64 = publicKeyBase64
+                    publicKeyBase64 = publicKeyBase64,
+                    phoneNumber = phoneNumber,
+                    strings = strings
                 )
             }
         }

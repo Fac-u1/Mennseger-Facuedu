@@ -9,6 +9,8 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
@@ -28,14 +30,18 @@ import androidx.compose.material.icons.filled.ChevronRight
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.DarkMode
 import androidx.compose.material.icons.filled.Key
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.NotificationsActive
 import androidx.compose.material.icons.filled.NotificationsOff
-import androidx.compose.material.icons.filled.Shield
+import androidx.compose.material.icons.filled.Phone
+import androidx.compose.material.icons.filled.School
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -59,13 +65,20 @@ import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil.compose.AsyncImage
+import com.example.auth.LocalAccountManager
+import com.example.auth.PhoneNumberFormatter
+import com.example.i18n.AppLanguage
+import com.example.i18n.AppLanguageManager
+import com.example.i18n.AppStrings
 import com.example.notifications.MessageNotificationManager
+import com.example.study.SantaElenaCampus
 import com.example.ui.components.E2eeKeyShareCard
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
 @Composable
 fun SecurityProfileScreen(
     uid: String,
@@ -79,10 +92,19 @@ fun SecurityProfileScreen(
     onSignOut: () -> Unit,
     isGuestMode: Boolean = false,
     onOpenAdsSettings: (() -> Unit)? = null,
+    phoneNumber: String = PhoneNumberFormatter.deriveShortNumber(uid),
+    accountKind: String = LocalAccountManager.ACCOUNT_KIND_STANDARD,
+    campusId: String? = null,
+    strings: AppStrings = AppStrings.ES,
+    onSelectLanguage: ((AppLanguage) -> Unit)? = null,
+    onSwitchStudyCampus: ((SantaElenaCampus) -> Unit)? = null,
     modifier: Modifier = Modifier
 ) {
     val clipboard = LocalClipboardManager.current
     val context = LocalContext.current
+    val isStudyMode = accountKind == LocalAccountManager.ACCOUNT_KIND_SANTA_ELENA_STUDY
+    val activeCampus = SantaElenaCampus.fromWireId(campusId)
+
     val notificationsEnabled by remember(uid, isGuestMode) {
         MessageNotificationManager.observeEnabled(context, uid, isGuestMode)
     }.collectAsStateWithLifecycle()
@@ -101,18 +123,30 @@ fun SecurityProfileScreen(
                     uid = uid,
                     isGuestMode = isGuestMode,
                     senderName = displayName,
-                    messagePreview = "Notificación push de prueba activada.",
+                    messagePreview = if (strings.language == AppLanguage.EN) {
+                        "Test push notification enabled."
+                    } else {
+                        "Notificación push de prueba activada."
+                    },
                     chatId = "test_preview"
                 )
                 pendingTestAfterPermission = false
-                if (sent) "Notificación de prueba enviada." else "Notificaciones push habilitadas."
+                if (sent) {
+                    if (strings.language == AppLanguage.EN) "Test notification sent." else "Notificación de prueba enviada."
+                } else {
+                    if (strings.language == AppLanguage.EN) "Push notifications enabled." else "Notificaciones push habilitadas."
+                }
             } else {
-                "Notificaciones push habilitadas."
+                if (strings.language == AppLanguage.EN) "Push notifications enabled." else "Notificaciones push habilitadas."
             }
         } else {
             pendingTestAfterPermission = false
             MessageNotificationManager.setEnabled(context, uid, isGuestMode, false)
-            notificationStatusHint = "Permiso denegado en Android. Habilitalo desde Ajustes del sistema."
+            notificationStatusHint = if (strings.language == AppLanguage.EN) {
+                "Android permission denied. Enable it in System Settings."
+            } else {
+                "Permiso denegado en Android. Habilitalo desde Ajustes del sistema."
+            }
         }
     }
 
@@ -120,7 +154,7 @@ fun SecurityProfileScreen(
         modifier = modifier.fillMaxSize(),
         topBar = {
             TopAppBar(
-                title = { Text("Configuración & Seguridad", style = MaterialTheme.typography.titleLarge) },
+                title = { Text(strings.settingsTitle, style = MaterialTheme.typography.titleLarge) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.background
                 )
@@ -135,6 +169,7 @@ fun SecurityProfileScreen(
                 .padding(16.dp),
             verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
+            // Profile card
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -148,7 +183,7 @@ fun SecurityProfileScreen(
                     if (!photoUrl.isNullOrBlank()) {
                         AsyncImage(
                             model = photoUrl,
-                            contentDescription = "Foto de perfil de $displayName",
+                            contentDescription = displayName,
                             modifier = Modifier
                                 .size(56.dp)
                                 .clip(CircleShape),
@@ -171,6 +206,12 @@ fun SecurityProfileScreen(
                     }
                     Column(modifier = Modifier.weight(1f)) {
                         Text(displayName, style = MaterialTheme.typography.titleMedium)
+                        Text(
+                            text = phoneNumber,
+                            style = MaterialTheme.typography.labelMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = MaterialTheme.colorScheme.primary
+                        )
                         if (!email.isNullOrBlank()) {
                             Text(
                                 email,
@@ -179,10 +220,10 @@ fun SecurityProfileScreen(
                             )
                         }
                         Text(
-                            text = if (isGuestMode) {
-                                "Cuenta Invitado Efímera · Se borra al cerrar la app"
-                            } else {
-                                "Cuenta guardada con nombre y contraseña"
+                            text = when {
+                                isGuestMode -> strings.guestAccountBadge
+                                isStudyMode -> strings.studyAccountBadge
+                                else -> strings.standardAccountBadge
                             },
                             style = MaterialTheme.typography.labelSmall,
                             color = if (isGuestMode) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary
@@ -191,6 +232,77 @@ fun SecurityProfileScreen(
                 }
             }
 
+            // Santa Elena Campus Card when in Study Version
+            if (isStudyMode) {
+                Card(
+                    shape = RoundedCornerShape(22.dp),
+                    colors = CardDefaults.cardColors(
+                        containerColor = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.45f)
+                    ),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .testTag("santa_elena_campus_card")
+                ) {
+                    Column(
+                        modifier = Modifier.padding(16.dp),
+                        verticalArrangement = Arrangement.spacedBy(10.dp)
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(Icons.Filled.School, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                            Text(strings.santaElenaCampusTitle, style = MaterialTheme.typography.titleSmall)
+                        }
+                        if (activeCampus != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                Icon(
+                                    Icons.Filled.LocationOn,
+                                    contentDescription = null,
+                                    tint = MaterialTheme.colorScheme.primary,
+                                    modifier = Modifier.size(16.dp)
+                                )
+                                Column {
+                                    Text(
+                                        text = activeCampus.label(strings.language),
+                                        style = MaterialTheme.typography.bodyMedium,
+                                        fontWeight = FontWeight.SemiBold
+                                    )
+                                    Text(
+                                        text = activeCampus.address(strings.language),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                            }
+                        }
+                        if (onSwitchStudyCampus != null) {
+                            FlowRow(
+                                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                                verticalArrangement = Arrangement.spacedBy(6.dp)
+                            ) {
+                                FilterChip(
+                                    selected = activeCampus == SantaElenaCampus.MONTEVIDEO_MALVIN,
+                                    onClick = { onSwitchStudyCampus(SantaElenaCampus.MONTEVIDEO_MALVIN) },
+                                    label = { Text(SantaElenaCampus.MONTEVIDEO_MALVIN.shortLabel(strings.language)) },
+                                    modifier = Modifier.testTag("switch_campus_montevideo")
+                                )
+                                FilterChip(
+                                    selected = activeCampus == SantaElenaCampus.LAGOMAR,
+                                    onClick = { onSwitchStudyCampus(SantaElenaCampus.LAGOMAR) },
+                                    label = { Text(SantaElenaCampus.LAGOMAR.shortLabel(strings.language)) },
+                                    modifier = Modifier.testTag("switch_campus_lagomar")
+                                )
+                            }
+                        }
+                    }
+                }
+            }
+
+            // Short Phone Number & ECDH Fingerprint Card
             Card(
                 shape = RoundedCornerShape(22.dp),
                 colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
@@ -201,8 +313,15 @@ fun SecurityProfileScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Icon(Icons.Filled.Shield, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
-                        Text("Tu UID para compartir chats E2EE", style = MaterialTheme.typography.titleSmall)
+                        Icon(Icons.Filled.Phone, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text(strings.shortNumberTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.shortNumberSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
                     }
                     Surface(
                         color = MaterialTheme.colorScheme.surfaceContainer,
@@ -210,29 +329,34 @@ fun SecurityProfileScreen(
                         modifier = Modifier.fillMaxWidth()
                     ) {
                         Row(
-                            modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.SpaceBetween
                         ) {
                             Text(
-                                text = uid,
-                                style = MaterialTheme.typography.labelSmall,
-                                modifier = Modifier.weight(1f)
+                                text = phoneNumber,
+                                style = MaterialTheme.typography.titleLarge,
+                                fontWeight = FontWeight.Bold,
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .weight(1f)
+                                    .testTag("short_phone_number_text")
                             )
                             IconButton(
                                 onClick = {
-                                    clipboard.setText(AnnotatedString(uid))
-                                    Toast.makeText(context, "UID copiado", Toast.LENGTH_SHORT).show()
-                                }
+                                    clipboard.setText(AnnotatedString(phoneNumber))
+                                    Toast.makeText(context, "${strings.numberCopiedToast}: $phoneNumber", Toast.LENGTH_SHORT).show()
+                                },
+                                modifier = Modifier.testTag("copy_phone_number_button")
                             ) {
-                                Icon(Icons.Filled.ContentCopy, contentDescription = "Copiar UID")
+                                Icon(Icons.Filled.ContentCopy, contentDescription = strings.numberCopiedToast)
                             }
                         }
                     }
 
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                         Icon(Icons.Filled.Key, contentDescription = null, tint = MaterialTheme.colorScheme.secondary)
-                        Text("Huella ECDH P-256 local", style = MaterialTheme.typography.titleSmall)
+                        Text(strings.fingerprintTitle, style = MaterialTheme.typography.titleSmall)
                     }
                     Text(
                         text = publicKeyFingerprint,
@@ -240,10 +364,60 @@ fun SecurityProfileScreen(
                         color = MaterialTheme.colorScheme.primary
                     )
                     Text(
-                        text = "Clave pública: ${publicKeyBase64.take(48)}...",
+                        text = "${strings.publicKeyPrefix} ${publicKeyBase64.take(42)}...",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
+                }
+            }
+
+            // App Language Switcher Card
+            Card(
+                shape = RoundedCornerShape(22.dp),
+                colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surfaceContainerLow),
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Column(
+                    modifier = Modifier.padding(16.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Icon(Icons.Filled.Language, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+                        Column {
+                            Text(strings.languageCardTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(
+                                text = strings.languageCardSubtitle,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                            )
+                        }
+                    }
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        FilterChip(
+                            selected = strings.language == AppLanguage.ES,
+                            onClick = {
+                                if (onSelectLanguage != null) {
+                                    onSelectLanguage(AppLanguage.ES)
+                                } else {
+                                    AppLanguageManager.selectLanguage(context, AppLanguage.ES)
+                                }
+                            },
+                            label = { Text("Español") },
+                            modifier = Modifier.testTag("settings_lang_es")
+                        )
+                        FilterChip(
+                            selected = strings.language == AppLanguage.EN,
+                            onClick = {
+                                if (onSelectLanguage != null) {
+                                    onSelectLanguage(AppLanguage.EN)
+                                } else {
+                                    AppLanguageManager.selectLanguage(context, AppLanguage.EN)
+                                }
+                            },
+                            label = { Text("English") },
+                            modifier = Modifier.testTag("settings_lang_en")
+                        )
+                    }
                 }
             }
 
@@ -251,7 +425,9 @@ fun SecurityProfileScreen(
                 uid = uid,
                 displayName = displayName,
                 publicKeyFingerprint = publicKeyFingerprint,
-                publicKeyBase64 = publicKeyBase64
+                publicKeyBase64 = publicKeyBase64,
+                phoneNumber = phoneNumber,
+                strings = strings
             )
 
             if (onOpenAdsSettings != null) {
@@ -282,12 +458,12 @@ fun SecurityProfileScreen(
                             )
                             Column {
                                 Text(
-                                    text = "Anuncios en Reels / Shorts",
+                                    text = strings.adsCardTitle,
                                     style = MaterialTheme.typography.titleSmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer
                                 )
                                 Text(
-                                    text = "Publicá gratis por 24 horas o elegí planes de 3, 5, 7 días o 1 mes",
+                                    text = strings.adsCardSubtitle,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSecondaryContainer.copy(alpha = 0.85f)
                                 )
@@ -295,7 +471,7 @@ fun SecurityProfileScreen(
                         }
                         Icon(
                             imageVector = Icons.Filled.ChevronRight,
-                            contentDescription = "Abrir gestor de anuncios",
+                            contentDescription = strings.adsCardTitle,
                             tint = MaterialTheme.colorScheme.onSecondaryContainer
                         )
                     }
@@ -338,15 +514,11 @@ fun SecurityProfileScreen(
                             )
                             Column {
                                 Text(
-                                    text = "Notificaciones push de mensajes",
+                                    text = strings.pushTitle,
                                     style = MaterialTheme.typography.titleSmall
                                 )
                                 Text(
-                                    text = if (notificationsEnabled) {
-                                        "Habilitadas para mensajes nuevos cifrados"
-                                    } else {
-                                        "Deshabilitadas para esta cuenta"
-                                    },
+                                    text = if (notificationsEnabled) strings.pushEnabledDesc else strings.pushDisabledDesc,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -357,7 +529,7 @@ fun SecurityProfileScreen(
                             onCheckedChange = { wantEnabled ->
                                 if (!wantEnabled) {
                                     MessageNotificationManager.setEnabled(context, uid, isGuestMode, false)
-                                    notificationStatusHint = "Notificaciones push deshabilitadas."
+                                    notificationStatusHint = strings.pushDisabledDesc
                                 } else if (
                                     Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
                                     !MessageNotificationManager.hasSystemPermission(context)
@@ -367,7 +539,7 @@ fun SecurityProfileScreen(
                                 } else {
                                     MessageNotificationManager.setEnabled(context, uid, isGuestMode, true)
                                     MessageNotificationManager.ensureChannel(context)
-                                    notificationStatusHint = "Notificaciones push habilitadas."
+                                    notificationStatusHint = strings.pushEnabledDesc
                                 }
                             },
                             modifier = Modifier.testTag("push_notifications_switch")
@@ -388,13 +560,17 @@ fun SecurityProfileScreen(
                                     uid = uid,
                                     isGuestMode = isGuestMode,
                                     senderName = displayName,
-                                    messagePreview = "Nuevo mensaje cifrado E2EE (prueba).",
+                                    messagePreview = if (strings.language == AppLanguage.EN) {
+                                        "New E2EE encrypted message (test)."
+                                    } else {
+                                        "Nuevo mensaje cifrado E2EE (prueba)."
+                                    },
                                     chatId = "test_preview"
                                 )
                                 notificationStatusHint = if (sent) {
-                                    "Notificación push enviada."
+                                    if (strings.language == AppLanguage.EN) "Push notification sent." else "Notificación push enviada."
                                 } else {
-                                    "Habilitá las notificaciones push primero."
+                                    strings.pushDisabledDesc
                                 }
                             }
                         },
@@ -405,7 +581,7 @@ fun SecurityProfileScreen(
                             .height(48.dp)
                             .testTag("test_push_notification_button")
                     ) {
-                        Text("Probar notificación de mensaje")
+                        Text(strings.pushTestButton)
                     }
 
                     val hint = notificationStatusHint
@@ -434,8 +610,8 @@ fun SecurityProfileScreen(
                     Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                         Icon(Icons.Filled.DarkMode, contentDescription = null)
                         Column {
-                            Text("Modo oscuro Midnight Signal", style = MaterialTheme.typography.titleSmall)
-                            Text("Tema visual recomendado", style = MaterialTheme.typography.bodySmall)
+                            Text(strings.darkThemeTitle, style = MaterialTheme.typography.titleSmall)
+                            Text(strings.darkThemeSubtitle, style = MaterialTheme.typography.bodySmall)
                         }
                     }
                     Switch(
@@ -462,7 +638,7 @@ fun SecurityProfileScreen(
             ) {
                 Icon(Icons.AutoMirrored.Filled.Logout, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text(if (isGuestMode) "Eliminar cuenta invitado y salir" else "Cerrar sesión")
+                Text(if (isGuestMode) strings.deleteGuestAndExit else strings.signOut)
             }
         }
     }

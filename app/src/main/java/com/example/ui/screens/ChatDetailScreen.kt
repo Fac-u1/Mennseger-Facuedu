@@ -82,6 +82,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.core.content.ContextCompat
 import com.example.ai.PhraseTone
+import com.example.i18n.AppStrings
 import com.example.media.AudioRecorderHelper
 import com.example.media.DocumentHelper
 import com.example.media.PickedDocument
@@ -116,7 +117,8 @@ fun ChatDetailScreen(
     onDismissRewrite: () -> Unit,
     onRecordingStateChanged: (Boolean) -> Unit,
     onTranscribeAudioFile: (File) -> Unit,
-    onStartCall: (String) -> Unit
+    onStartCall: (String) -> Unit,
+    strings: AppStrings = AppStrings.ES
 ) {
     if (showBackButton) {
         BackHandler(onBack = onBack)
@@ -187,7 +189,7 @@ fun ChatDetailScreen(
                         IconButton(onClick = onBack, modifier = Modifier.testTag("chat_back_button")) {
                             Icon(
                                 imageVector = Icons.AutoMirrored.Filled.ArrowBack,
-                                contentDescription = "Volver a chats"
+                                contentDescription = strings.backToChats
                             )
                         }
                     }
@@ -208,12 +210,12 @@ fun ChatDetailScreen(
                         ) {
                             Icon(
                                 imageVector = Icons.Filled.VerifiedUser,
-                                contentDescription = "Verificar cifrado",
+                                contentDescription = "E2EE",
                                 tint = MaterialTheme.colorScheme.primary,
                                 modifier = Modifier.size(13.dp)
                             )
                             Text(
-                                text = "E2EE AES-256-GCM · Tocar para verificar",
+                                text = strings.e2eeTapVerify,
                                 style = MaterialTheme.typography.labelSmall,
                                 color = MaterialTheme.colorScheme.primary,
                                 maxLines = 1,
@@ -227,7 +229,7 @@ fun ChatDetailScreen(
                         onClick = { onStartCall("audio") },
                         modifier = Modifier.testTag("start_audio_call_button")
                     ) {
-                        Icon(imageVector = Icons.Filled.Call, contentDescription = "Llamada de voz")
+                        Icon(imageVector = Icons.Filled.Call, contentDescription = strings.voiceCallDesc)
                     }
                     IconButton(
                         onClick = { onStartCall("video") },
@@ -235,7 +237,7 @@ fun ChatDetailScreen(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Videocam,
-                            contentDescription = "Videollamada",
+                            contentDescription = strings.videoCallDesc,
                             tint = MaterialTheme.colorScheme.primary
                         )
                     }
@@ -359,7 +361,7 @@ fun ChatDetailScreen(
                     OutlinedTextField(
                         value = composerText,
                         onValueChange = onComposerChange,
-                        placeholder = { Text("Mensaje cifrado...") },
+                        placeholder = { Text(strings.composePlaceholder) },
                         maxLines = 4,
                         shape = RoundedCornerShape(22.dp),
                         modifier = Modifier

@@ -11,20 +11,43 @@
     <link rel="stylesheet" href="styles.css" />
   </head>
   <body>
-    <!-- Welcome / Name+Password & Guest Login View -->
+    <!-- First-Launch Bilingual Language Prompt -->
+    <div id="firstLaunchLangModal" class="lang-modal-overlay hidden" role="dialog" aria-modal="true">
+      <div class="lang-modal-card">
+        <img src="build/icon.png" alt="Logo Facuedu.uy Mennseger" class="auth-logo" />
+        <h2>Elegí tu idioma / Choose your language</h2>
+        <p class="muted">
+          Seleccioná español o inglés para iniciar. Podés cambiarlo cuando quieras en Configuración.
+        </p>
+        <button id="chooseSpanishFirstBtn" class="btn-primary btn-lg" type="button" style="width: 100%">
+          Español (Uruguay)
+        </button>
+        <button id="chooseEnglishFirstBtn" class="btn-secondary btn-lg" type="button" style="width: 100%">
+          English
+        </button>
+      </div>
+    </div>
+
+    <!-- Welcome / Name+Password, Santa Elena Study & Guest Login View -->
     <div id="authView" class="auth-screen">
       <div class="auth-card">
-        <img src="build/icon.png" alt="Logo Facuedu.uy Mennseger" class="auth-logo" />
+        <div class="auth-top-row">
+          <img src="build/icon.png" alt="Logo Facuedu.uy Mennseger" class="auth-logo" />
+          <div class="auth-lang-toggle">
+            <button id="authLangEsBtn" class="chip active" type="button">ES</button>
+            <button id="authLangEnBtn" class="chip" type="button">EN</button>
+          </div>
+        </div>
         <h1>Facuedu.uy Mennseger</h1>
-        <p class="muted">
-          Mensajería cifrada E2EE (ECDH P-256 + AES-256-GCM), Reels &amp; Shorts con IA, videollamadas en vivo y documentos SHA-256.
+        <p class="muted" id="authSubtitleText">
+          Mensajería cifrada E2EE, Versión Estudio Colegio Santa Elena, Reels con IA y números cortos 09X XXX XXX.
         </p>
 
         <div class="auth-badges">
-          <span class="pill">Cuenta Guardada</span>
+          <span class="pill">Santa Elena Estudio</span>
+          <span class="pill">09X XXX XXX</span>
           <span class="pill">AES-256-GCM</span>
-          <span class="pill">Reels &amp; FacuIA</span>
-          <span class="pill">Modo Invitado RAM</span>
+          <span class="pill">Invitado RAM</span>
         </div>
 
         <p id="authErrorBox" class="auth-error hidden"></p>
@@ -32,33 +55,86 @@
         <div class="auth-mode-tabs">
           <button id="modeRegisterBtn" class="chip active" type="button">Nueva cuenta</button>
           <button id="modeLoginBtn" class="chip" type="button">Iniciar sesión</button>
+          <button id="modeSantaElenaBtn" class="chip" type="button">Santa Elena</button>
         </div>
 
-        <div id="savedAccountsWrap" class="saved-accounts-wrap hidden">
-          <span class="muted">Cuentas guardadas en este equipo:</span>
-          <div id="savedAccountsList" class="saved-accounts-row"></div>
-        </div>
+        <div id="standardAuthWrap">
+          <div id="savedAccountsWrap" class="saved-accounts-wrap hidden" style="margin-bottom: 10px;">
+            <span class="muted" id="savedAccountsLabel">Cuentas guardadas en este equipo:</span>
+            <div id="savedAccountsList" class="saved-accounts-row"></div>
+          </div>
 
-        <form id="accountAuthForm" class="auth-form">
-          <input
-            type="text"
-            id="accountNameInput"
-            placeholder="Tu nombre de usuario"
-            autocomplete="username"
-            required
-          />
-          <div class="auth-input-wrap">
+          <form id="accountAuthForm" class="auth-form">
             <input
-              type="password"
-              id="accountPasswordInput"
-              placeholder="Contraseña (mín. 4 caracteres)"
-              autocomplete="current-password"
+              type="text"
+              id="accountNameInput"
+              placeholder="Tu nombre de usuario"
+              autocomplete="username"
               required
             />
-            <button id="toggleAccountPasswordBtn" class="btn-ghost-sm" type="button" title="Mostrar u ocultar contraseña">👁️</button>
+            <div class="auth-input-wrap">
+              <input
+                type="password"
+                id="accountPasswordInput"
+                placeholder="Contraseña (mín. 4 caracteres)"
+                autocomplete="current-password"
+                required
+              />
+              <button id="toggleAccountPasswordBtn" class="btn-ghost-sm" type="button" title="Mostrar u ocultar contraseña" aria-label="Mostrar u ocultar contraseña">
+                <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M12 4.5C7 4.5 2.73 7.61 1 12c1.73 4.39 6 7.5 11 7.5s9.27-3.11 11-7.5c-1.73-4.39-6-7.5-11-7.5zM12 17c-2.76 0-5-2.24-5-5s2.24-5 5-5 5 2.24 5 5-2.24 5-5 5zm0-8c-1.66 0-3 1.34-3 3s1.34 3 3 3 3-1.34 3-3-1.34-3-3-3z" />
+                </svg>
+              </button>
+            </div>
+            <button id="accountSubmitBtn" class="btn-primary btn-lg" type="submit">
+              Crear y guardar cuenta
+            </button>
+          </form>
+        </div>
+
+        <form id="studyAuthForm" class="auth-form hidden">
+          <div class="study-intro-box">
+            <strong id="studyIntroTitle">Versión Estudio · Colegio Santa Elena</strong>
+            <span class="muted" id="studyIntroDesc">
+              Entrá solo con tu nombre (sin contraseña, guardado en este equipo) y elegí tu sede para hablar con tus maestras.
+            </span>
           </div>
-          <button id="accountSubmitBtn" class="btn-primary btn-lg" type="submit">
-            Crear y guardar cuenta
+
+          <div id="savedStudyAccountsWrap" class="saved-accounts-wrap hidden">
+            <span class="muted" id="savedStudyLabel">Estudiantes guardados:</span>
+            <div id="savedStudyAccountsList" class="saved-accounts-row"></div>
+          </div>
+
+          <div class="campus-cards">
+            <button type="button" id="campusMontevideoBtn" class="campus-card-btn">
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z" />
+              </svg>
+              <div>
+                <strong id="campusMvdTitle">Sede Montevideo (Malvín)</strong>
+                <small id="campusMvdAddr">Avda. Gral. Rivera 4212 · Inicial 4327</small>
+              </div>
+            </button>
+            <button type="button" id="campusLagomarBtn" class="campus-card-btn">
+              <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                <path d="M12 2C8.13 2 5 5.13 5 9c0 5.25 7 13 7 13s7-7.75 7-13c0-3.87-3.13-7-7-7zm0 9.5c-1.38 0-2.5-1.12-2.5-2.5S10.62 6.5 12 6.5s2.5 1.12 2.5 2.5S13.38 11.5 12 11.5z" />
+              </svg>
+              <div>
+                <strong id="campusLagTitle">Sede Lagomar (Ciudad de la Costa)</strong>
+                <small id="campusLagAddr">Rambla Costanera Km 21 y 1/2</small>
+              </div>
+            </button>
+          </div>
+
+          <input
+            type="text"
+            id="studyNameInput"
+            placeholder="Tu nombre y apellido (ej: Sofía Méndez)"
+            autocomplete="name"
+            required
+          />
+          <button id="studySubmitBtn" class="btn-primary btn-lg" type="submit">
+            Entrar al estudio
           </button>
         </form>
 
@@ -66,8 +142,8 @@
           Entrar en Modo Prueba (Invitado)
         </button>
 
-        <p class="auth-note">
-          Tu cuenta con nombre y contraseña se guarda cifrada en este equipo. En Modo Invitado todo vive en RAM y se elimina al cerrar la ventana.
+        <p class="auth-note" id="authNoteText">
+          Las cuentas guardadas y Santa Elena Estudio quedan en este equipo. En Modo Invitado todo vive en RAM y se borra al cerrar.
         </p>
 
         <div class="auth-footer" id="authPlatformInfo"></div>
@@ -80,14 +156,63 @@
         <div class="rail-brand" title="Facuedu.uy Mennseger">
           <img src="build/icon.png" alt="Facuedu.uy Mennseger" />
         </div>
-        <button class="rail-btn active" data-tab="chats">💬<span>Chats</span></button>
-        <button class="rail-btn" data-tab="reels">🎬<span>Reels</span></button>
-        <button class="rail-btn" data-tab="calls">📹<span>Llamadas</span></button>
-        <button class="rail-btn" data-tab="facuia">✨<span>FacuIA</span></button>
-        <button class="rail-btn" data-tab="builds">⬇️<span>Descargas</span></button>
-        <button class="rail-btn" data-tab="security">🛡️<span>Config</span></button>
+        <button class="rail-btn active" data-tab="chats">
+          <span class="rail-icon-pill">
+            <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M20 2H4c-1.1 0-2 .9-2 2v18l4-4h14c1.1 0 2-.9 2-2V4c0-1.1-.9-2-2-2zm-3 12H7v-2h10v2zm0-3H7V9h10v2zm0-3H7V6h10v2z" />
+            </svg>
+          </span>
+          <span>Chats</span>
+        </button>
+        <button class="rail-btn" data-tab="reels">
+          <span class="rail-icon-pill">
+            <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="m18 4 2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4zm-8 12.5v-6l5 3-5 3z" />
+            </svg>
+          </span>
+          <span>Reels</span>
+        </button>
+        <button class="rail-btn" data-tab="calls">
+          <span class="rail-icon-pill">
+            <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
+            </svg>
+          </span>
+          <span>Llamadas</span>
+        </button>
+        <button class="rail-btn" data-tab="facuia">
+          <span class="rail-icon-pill">
+            <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5zM19 15l-1.25 2.75L15 19l2.75 1.25L19 23l1.25-2.75L23 19l-2.75-1.25L19 15z" />
+            </svg>
+          </span>
+          <span>FacuIA</span>
+        </button>
+        <button class="rail-btn" data-tab="builds">
+          <span class="rail-icon-pill">
+            <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M19 9h-4V3H9v6H5l7 7 7-7zM5 18v2h14v-2H5z" />
+            </svg>
+          </span>
+          <span>Bajar</span>
+        </button>
+        <button class="rail-btn" data-tab="security">
+          <span class="rail-icon-pill">
+            <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm0 10.99h7c-.53 4.12-3.28 7.79-7 8.94V12H5V6.3l7-3.11v8.8z" />
+            </svg>
+          </span>
+          <span>Config</span>
+        </button>
         <div class="rail-spacer"></div>
-        <button id="railWipeBtn" class="rail-btn danger" title="Cerrar sesión o eliminar cuenta invitado">🗑️<span>Salir</span></button>
+        <button id="railWipeBtn" class="rail-btn danger" title="Cerrar sesión o eliminar cuenta invitado">
+          <span class="rail-icon-pill">
+            <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M17 7l-1.41 1.41L18.17 11H8v2h10.17l-2.58 2.58L17 17l5-5zM4 5h8V3H4c-1.1 0-2 .9-2 2v14c0 1.1.9 2 2 2h8v-2H4V5z" />
+            </svg>
+          </span>
+          <span>Salir</span>
+        </button>
       </nav>
 
       <div class="workspace">
@@ -108,7 +233,7 @@
 
             <div id="newChatForm" class="new-chat-box hidden">
               <input type="text" id="newChatNameInput" placeholder="Nombre del chat o contacto" />
-              <input type="text" id="newChatPeerInput" placeholder="UID o link facuedumessenger:// (opcional)" />
+              <input type="text" id="newChatPeerInput" placeholder="Número 098 222 456 o link (opcional)" />
               <div class="row-gap">
                 <button id="createChatConfirmBtn" class="btn-primary-sm">Crear</button>
                 <button id="createChatCancelBtn" class="btn-ghost-sm">Cancelar</button>
@@ -118,9 +243,10 @@
             <input type="search" id="chatSearchInput" class="search-input" placeholder="Buscar chats..." />
 
             <div class="filter-row">
-              <button class="chip active" data-filter="all">Todos</button>
-              <button class="chip" data-filter="direct">Directos</button>
-              <button class="chip" data-filter="vault">Bóveda</button>
+              <button class="chip active" data-filter="all" id="filterAllChip">Todos</button>
+              <button class="chip" data-filter="direct" id="filterDirectChip">Directos</button>
+              <button class="chip" data-filter="teacher" id="filterTeachersChip">Maestras</button>
+              <button class="chip" data-filter="vault" id="filterVaultChip">Bóveda</button>
             </div>
 
             <div id="chatList" class="chat-list"></div>
@@ -128,14 +254,32 @@
 
           <main class="chat-detail">
             <header class="chat-header">
-              <div>
-                <h2 id="activeChatTitle">Bóveda Personal E2EE</h2>
-                <p class="muted" id="activeChatSubtitle">ECDH P-256 · AES-256-GCM en RAM</p>
+              <div class="row-gap">
+                <div id="activeChatAvatar" class="avatar-circle vault" aria-hidden="true">BP</div>
+                <div>
+                  <h2 id="activeChatTitle">Bóveda Personal E2EE</h2>
+                  <p class="muted" id="activeChatSubtitle">ECDH P-256 · AES-256-GCM en RAM</p>
+                </div>
               </div>
               <div class="row-gap">
-                <button id="openAiFromChatBtn" class="btn-ghost-sm">✨ FacuIA</button>
-                <button id="toggleInspectorBtn" class="btn-ghost-sm">🔍 Inspector E2EE</button>
-                <button id="startVideoFromChatBtn" class="btn-secondary-sm">📹 Videollamada</button>
+                <button id="openAiFromChatBtn" class="btn-ghost-sm">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z" />
+                  </svg>
+                  FacuIA
+                </button>
+                <button id="toggleInspectorBtn" class="btn-ghost-sm">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 1L3 5v6c0 5.55 3.84 10.74 9 12 5.16-1.26 9-6.45 9-12V5l-9-4zm-1 6h2v2h-2V7zm0 4h2v6h-2v-6z" />
+                  </svg>
+                  Inspector E2EE
+                </button>
+                <button id="startVideoFromChatBtn" class="btn-secondary-sm">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
+                  </svg>
+                  Videollamada
+                </button>
               </div>
             </header>
 
@@ -143,7 +287,10 @@
 
             <footer class="composer">
               <label class="file-btn" title="Adjuntar documento cifrado con SHA-256">
-                📎 Archivo
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M16.5 6v11.5c0 2.21-1.79 4-4 4s-4-1.79-4-4V5a2.5 2.5 0 0 1 5 0v10.5c0 .55-.45 1-1 1s-1-.45-1-1V6H10v9.5a2.5 2.5 0 0 0 5 0V5c0-2.21-1.79-4-4-4S7 2.79 7 5v12.5c0 3.04 2.46 5.5 5.5 5.5s5.5-2.46 5.5-5.5V6h-1.5z" />
+                </svg>
+                Archivo
                 <input type="file" id="docInput" hidden />
               </label>
               <input
@@ -152,7 +299,12 @@
                 placeholder="Escribí un mensaje cifrado AES-256-GCM..."
                 autocomplete="off"
               />
-              <button id="sendBtn" class="btn-primary">Enviar</button>
+              <button id="sendBtn" class="btn-primary">
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M2.01 21L23 12 2.01 3 2 10l15 2-15 2z" />
+                </svg>
+                Enviar
+              </button>
             </footer>
           </main>
         </section>
@@ -162,16 +314,36 @@
           <div class="reels-shell">
             <header class="reels-toolbar">
               <div class="row-gap wrap-row">
-                <h2>🎬 Reels &amp; Shorts</h2>
+                <span class="icon-circle-badge" aria-hidden="true">
+                  <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                    <path d="m18 4 2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4zm-8 12.5v-6l5 3-5 3z" />
+                  </svg>
+                </span>
+                <h2>Reels &amp; Shorts</h2>
                 <span id="reelsCounterBadge" class="pill">1 / 3</span>
-                <span id="reelsGeneratingBadge" class="pill pill-ai hidden">✨ Creando Short IA...</span>
+                <span id="reelsGeneratingBadge" class="pill pill-ai hidden">Creando Short IA...</span>
               </div>
               <div class="row-gap wrap-row">
-                <button id="toggleAiAutoBtn" class="btn-primary-sm">🤖 IA Auto: ON</button>
-                <button id="spawnAiShortBtn" class="btn-secondary-sm">✨ Sorpresa IA</button>
-                <button id="toggleAiPromptDrawerBtn" class="btn-ghost-sm">💡 Idea IA</button>
-                <button id="openUploadReelDrawerBtn" class="btn-secondary-sm">📤 Subir Video</button>
-                <button id="reelsOpenAdsBtn" class="btn-ghost-sm">📢 Anunciarse</button>
+                <button id="toggleAiAutoBtn" class="btn-primary-sm">IA Auto: ON</button>
+                <button id="spawnAiShortBtn" class="btn-secondary-sm">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z" />
+                  </svg>
+                  Sorpresa IA
+                </button>
+                <button id="toggleAiPromptDrawerBtn" class="btn-ghost-sm">Idea IA</button>
+                <button id="openUploadReelDrawerBtn" class="btn-secondary-sm">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M9 16h6v-6h4l-7-7-7 7h4zm-4 2h14v2H5z" />
+                  </svg>
+                  Subir Video
+                </button>
+                <button id="reelsOpenAdsBtn" class="btn-ghost-sm">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z" />
+                  </svg>
+                  Anunciarse
+                </button>
               </div>
             </header>
 
@@ -187,7 +359,10 @@
 
             <div id="uploadReelDrawer" class="inline-drawer hidden">
               <label class="file-btn">
-                🎥 Elegir video
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
+                </svg>
+                Elegir video
                 <input type="file" id="reelVideoFileInput" accept="video/*" hidden />
               </label>
               <span id="pickedReelFileName" class="muted">Sin video</span>
@@ -200,7 +375,12 @@
             <p id="reelsStatusBanner" class="feedback-text hidden"></p>
 
             <div class="reels-stage-wrap">
-              <button id="prevReelBtn" class="reel-nav-btn" title="Reel anterior (Flecha arriba)">▲ Anterior</button>
+              <button id="prevReelBtn" class="reel-nav-btn" title="Reel anterior (Flecha arriba)">
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M7.41 15.41 12 10.83l4.59 4.58L18 14l-6-6-6 6z" />
+                </svg>
+                Anterior
+              </button>
 
               <div class="reel-viewport" id="reelViewport">
                 <video id="reelVideoEl" class="reel-media hidden" playsinline loop></video>
@@ -209,8 +389,8 @@
                 <div class="reel-top-overlay">
                   <span id="reelKindBadge" class="reel-badge">ANUNCIO OFICIAL</span>
                   <div class="row-gap">
-                    <button id="reelMuteBtn" class="reel-icon-btn" title="Silenciar / Sonido">🔊</button>
-                    <button id="reelPlayPauseBtn" class="reel-icon-btn" title="Pausar / Reproducir">⏸️</button>
+                    <button id="reelMuteBtn" class="reel-icon-btn" title="Silenciar / Sonido" aria-label="Silenciar o activar sonido"></button>
+                    <button id="reelPlayPauseBtn" class="reel-icon-btn" title="Pausar / Reproducir" aria-label="Pausar o reproducir"></button>
                   </div>
                 </div>
 
@@ -225,18 +405,27 @@
                   </div>
                   <div class="reel-side-actions">
                     <button id="reelLikeBtn" class="reel-action-circle" title="Me gusta">
-                      <span>❤️</span>
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M12 21.35l-1.45-1.32C5.4 15.36 2 12.28 2 8.5 2 5.42 4.42 3 7.5 3c1.74 0 3.41.81 4.5 2.09C13.09 3.81 14.76 3 16.5 3 19.58 3 22 5.42 22 8.5c0 3.78-3.4 6.86-8.55 11.54L12 21.35z" />
+                      </svg>
                       <small id="reelLikeCount">0</small>
                     </button>
                     <button id="reelDeleteBtn" class="reel-action-circle danger hidden" title="Eliminar este Reel">
-                      <span>🗑️</span>
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                        <path d="M6 19c0 1.1.9 2 2 2h8c1.1 0 2-.9 2-2V7H6v12zM19 4h-3.5l-1-1h-5l-1 1H5v2h14V4z" />
+                      </svg>
                       <small>Borrar</small>
                     </button>
                   </div>
                 </div>
               </div>
 
-              <button id="nextReelBtn" class="reel-nav-btn" title="Siguiente Reel (Flecha abajo)">▼ Siguiente</button>
+              <button id="nextReelBtn" class="reel-nav-btn" title="Siguiente Reel (Flecha abajo)">
+                <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                  <path d="M7.41 8.59 12 13.17l4.59-4.58L18 10l-6 6-6-6z" />
+                </svg>
+                Siguiente
+              </button>
             </div>
           </div>
         </section>
@@ -256,15 +445,30 @@
               <div class="video-box">
                 <video id="localVideo" autoplay playsinline muted></video>
                 <div id="videoPlaceholder" class="video-placeholder">
-                  Presioná "Iniciar Videollamada" para activar tu cámara y micrófono.
+                  <span class="icon-circle-badge secondary" aria-hidden="true">
+                    <svg class="ui-icon-lg" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
+                    </svg>
+                  </span>
+                  <span>Presioná "Iniciar Videollamada" para activar tu cámara y micrófono.</span>
                 </div>
               </div>
 
               <div class="row-gap center-row">
-                <button id="startCallBtn" class="btn-primary">📹 Iniciar Videollamada</button>
-                <button id="toggleMicBtn" class="btn-secondary" disabled>🎙️ Micrófono</button>
-                <button id="toggleCamBtn" class="btn-secondary" disabled>📷 Cámara</button>
-                <button id="endCallBtn" class="btn-danger" disabled>📞 Finalizar</button>
+                <button id="startCallBtn" class="btn-primary">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
+                  </svg>
+                  Iniciar Videollamada
+                </button>
+                <button id="toggleMicBtn" class="btn-secondary" disabled>Micrófono</button>
+                <button id="toggleCamBtn" class="btn-secondary" disabled>Cámara</button>
+                <button id="endCallBtn" class="btn-danger" disabled>
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="M12 9c-1.6 0-3.15.25-4.6.72v3.1c0 .39-.23.74-.56.9-.98.49-1.87 1.12-2.66 1.85-.18.18-.43.28-.7.28-.28 0-.53-.11-.71-.29L.29 13.08a.956.956 0 0 1-.29-.7c0-.28.11-.53.29-.71C3.34 8.78 7.46 7 12 7s8.66 1.78 11.71 4.67c.18.18.29.43.29.71 0 .28-.11.53-.29.71l-2.48 2.48c-.18.18-.43.29-.71.29-.27 0-.52-.11-.7-.28-.79-.74-1.69-1.36-2.67-1.85-.33-.16-.56-.5-.56-.9v-3.1C15.15 9.25 13.6 9 12 9z" />
+                  </svg>
+                  Finalizar
+                </button>
               </div>
             </div>
 
@@ -280,11 +484,23 @@
           <div class="panel-scroll">
             <div class="card">
               <div class="row-between wrap-row">
-                <div>
-                  <h2>✨ FacuIA Studio &amp; Cambiador de Frases</h2>
-                  <p class="muted">Reescribí tus mensajes con el tono ideal o creá un nuevo Short IA directo para Reels.</p>
+                <div class="row-gap">
+                  <span class="icon-circle-badge secondary" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M19 9l1.25-2.75L23 5l-2.75-1.25L19 1l-1.25 2.75L15 5l2.75 1.25L19 9zm-7.5.5L9 4 6.5 9.5 1 12l5.5 2.5L9 20l2.5-5.5L17 12l-5.5-2.5z" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2>FacuIA Studio &amp; Cambiador de Frases</h2>
+                    <p class="muted">Reescribí tus mensajes con el tono ideal o creá un nuevo Short IA directo para Reels.</p>
+                  </div>
                 </div>
-                <button id="facuIaCreateShortBtn" class="btn-secondary-sm">🎬 Crear Short en Reels</button>
+                <button id="facuIaCreateShortBtn" class="btn-secondary-sm">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="m18 4 2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4zm-8 12.5v-6l5 3-5 3z" />
+                  </svg>
+                  Crear Short en Reels
+                </button>
               </div>
 
               <textarea
@@ -348,9 +564,9 @@
             <div class="card">
               <div class="row-between">
                 <div>
-                  <h2>Conversor .ZIP → Instalador</h2>
+                  <h2>Conversor .ZIP a Instalador</h2>
                   <p class="muted">
-                    Convertí cualquier archivo .ZIP de GitHub Actions directo en .exe, .dmg, .pkg, .AppImage, .deb, .apk o .ipa.
+                    Convertí cualquier archivo .ZIP de GitHub Actions directo en .exe, .dmg, .pkg, .AppImage, .deb, .apk, .ipa o .html.
                   </p>
                 </div>
                 <button id="convertAnyZipBtn" class="btn-primary-sm">Elegir .ZIP</button>
@@ -365,18 +581,32 @@
 
               <div class="builds-grid">
                 <div class="build-item">
-                  <h3>🪟 Windows (.exe)</h3>
+                  <div class="row-gap">
+                    <span class="icon-circle-badge" aria-hidden="true">
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M3 5.5 10.5 4.4v7H3v-5.9zm0 13V12.6h7.5v7L3 18.5zm8.5-14.2L21 3v8.4h-9.5V4.3zm0 15.4v-7.1H21V21l-9.5-1.3z" />
+                      </svg>
+                    </span>
+                    <h3>Windows (.exe)</h3>
+                  </div>
                   <p class="muted">Instalador NSIS x64 directo</p>
                   <button class="btn-primary-sm external-link-btn" data-url="https://github.com/Fac-u1/Mennseger-Facuedu/releases/latest/download/Facuedu.uy-Mennseger-Setup-1.0.0.exe">
                     Descargar .EXE directo
                   </button>
                   <button class="btn-secondary-sm convert-zip-btn" data-ext="exe">
-                    .ZIP → .EXE
+                    .ZIP a .EXE
                   </button>
                 </div>
 
                 <div class="build-item">
-                  <h3>🍎 macOS (.dmg y .pkg)</h3>
+                  <div class="row-gap">
+                    <span class="icon-circle-badge secondary" aria-hidden="true">
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M20 18c1.1 0 1.99-.9 1.99-2L22 5c0-1.1-.9-2-2-2H4c-1.1 0-2 .9-2 2v11c0 1.1.9 2 2 2H0c0 1.1.9 2 2 2h20c1.1 0 2-.9 2-2h-4zM4 5h16v11H4V5z" />
+                      </svg>
+                    </span>
+                    <h3>macOS (.dmg y .pkg)</h3>
+                  </div>
                   <p class="muted">Universal Intel + Apple Silicon</p>
                   <button class="btn-primary-sm external-link-btn" data-url="https://github.com/Fac-u1/Mennseger-Facuedu/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-universal.dmg">
                     Descargar .DMG directo
@@ -385,12 +615,19 @@
                     Descargar .PKG directo
                   </button>
                   <button class="btn-secondary-sm convert-zip-btn" data-ext="dmg,pkg">
-                    .ZIP → .DMG / .PKG
+                    .ZIP a .DMG / .PKG
                   </button>
                 </div>
 
                 <div class="build-item">
-                  <h3>🐧 Linux &amp; Ubuntu (.AppImage / .deb)</h3>
+                  <div class="row-gap">
+                    <span class="icon-circle-badge" aria-hidden="true">
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M20 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V6c0-1.1-.9-2-2-2zm0 14H4V8h16v10zm-2-1h-6v-2h6v2zM7.5 17l-1.41-1.41L8.67 13l-2.59-2.59L7.5 9l4 4-4 4z" />
+                      </svg>
+                    </span>
+                    <h3>Linux &amp; Ubuntu</h3>
+                  </div>
                   <p class="muted">Portable AppImage y paquete Debian</p>
                   <button class="btn-primary-sm external-link-btn" data-url="https://github.com/Fac-u1/Mennseger-Facuedu/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-x86_64.AppImage">
                     Descargar .AppImage directo
@@ -399,29 +636,64 @@
                     Descargar .DEB directo
                   </button>
                   <button class="btn-secondary-sm convert-zip-btn" data-ext="appimage,deb">
-                    .ZIP → .AppImage / .DEB
+                    .ZIP a .AppImage / .DEB
                   </button>
                 </div>
 
                 <div class="build-item">
-                  <h3>🤖 Android (.apk)</h3>
-                  <p class="muted">Instalador Android directo</p>
+                  <div class="row-gap">
+                    <span class="icon-circle-badge" aria-hidden="true">
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M17.6 9.48l1.84-3.18c.16-.31.04-.69-.26-.85-.29-.15-.65-.06-.83.22l-1.88 3.24a11.43 11.43 0 0 0-8.94 0L5.65 5.67c-.19-.28-.54-.37-.83-.22-.3.16-.42.54-.26.85l1.84 3.18C3.85 10.97 2.09 13.71 2 17h20c-.09-3.29-1.85-6.03-4.4-7.52zM7 14.5c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1zm10 0c-.55 0-1-.45-1-1s.45-1 1-1 1 .45 1 1-.45 1-1 1z" />
+                      </svg>
+                    </span>
+                    <h3>Android (.apk)</h3>
+                  </div>
+                  <p class="muted">Instalador Android universal (arm64 / v1-v3)</p>
                   <button class="btn-primary-sm external-link-btn" data-url="https://github.com/Fac-u1/Mennseger-Facuedu/releases/latest/download/Facuedu.uy-Mennseger-Android.apk">
                     Descargar .APK directo
                   </button>
                   <button class="btn-secondary-sm convert-zip-btn" data-ext="apk">
-                    .ZIP → .APK
+                    .ZIP a .APK
                   </button>
                 </div>
 
                 <div class="build-item">
-                  <h3>📱 iOS (.ipa)</h3>
+                  <div class="row-gap">
+                    <span class="icon-circle-badge secondary" aria-hidden="true">
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M17 1.01 7 1c-1.1 0-2 .9-2 2v18c0 1.1.9 2 2 2h10c1.1 0 2-.9 2-2V3c0-1.1-.9-1.99-2-1.99zM17 19H7V5h10v14z" />
+                      </svg>
+                    </span>
+                    <h3>iOS (.ipa)</h3>
+                  </div>
                   <p class="muted">Paquete IPA compilado en macOS</p>
                   <button class="btn-primary-sm external-link-btn" data-url="https://github.com/Fac-u1/Mennseger-Facuedu/releases/latest/download/Facuedu.uy-Mennseger-iOS.ipa">
                     Descargar .IPA directo
                   </button>
                   <button class="btn-secondary-sm convert-zip-btn" data-ext="ipa">
-                    .ZIP → .IPA
+                    .ZIP a .IPA
+                  </button>
+                </div>
+
+                <div class="build-item">
+                  <div class="row-gap">
+                    <span class="icon-circle-badge" aria-hidden="true">
+                      <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                        <path d="M11.99 2C6.47 2 2 6.48 2 12s4.47 10 9.99 10C17.52 22 22 17.52 22 12S17.52 2 11.99 2zm6.93 6h-2.95a15.65 15.65 0 0 0-1.38-3.56A8.03 8.03 0 0 1 18.92 8zM12 4.04c.83 1.2 1.48 2.53 1.91 3.96h-3.82c.43-1.43 1.08-2.76 1.91-3.96zM4.26 14C4.1 13.36 4 12.69 4 12s.1-1.36.26-2h3.38c-.08.66-.14 1.32-.14 2 0 .68.06 1.34.14 2H4.26zm.82 2h2.95c.32 1.25.78 2.45 1.38 3.56A7.987 7.987 0 0 1 5.08 16zm2.95-8H5.08a7.987 7.987 0 0 1 4.33-3.56A15.65 15.65 0 0 0 8.03 8zM12 19.96c-.83-1.2-1.48-2.53-1.91-3.96h3.82c-.43 1.43-1.08 2.76-1.91 3.96zM14.34 14H9.66c-.09-.66-.16-1.32-.16-2 0-.68.07-1.35.16-2h4.68c.09.65.16 1.32.16 2 0 .68-.07 1.34-.16 2zm.25 5.56c.6-1.11 1.06-2.31 1.38-3.56h2.95a8.03 8.03 0 0 1-4.33 3.56zM16.36 14c.08-.66.14-1.32.14-2 0-.68-.06-1.34-.14-2h3.38c.16.64.26 1.31.26 2s-.1 1.36-.26 2h-3.38z" />
+                      </svg>
+                    </span>
+                    <h3>HTML (Web / Workflow)</h3>
+                  </div>
+                  <p class="muted">Portal único HTML portable desde GitHub Actions</p>
+                  <button class="btn-primary-sm external-link-btn" data-url="https://github.com/Fac-u1/Mennseger-Facuedu/releases/latest/download/Facuedu.uy-Mennseger-Workflow.html">
+                    Descargar .HTML directo
+                  </button>
+                  <button class="btn-secondary-sm external-link-btn" data-url="https://github.com/Fac-u1/Mennseger-Facuedu/actions/workflows/build.yml">
+                    Ver Workflows CI
+                  </button>
+                  <button class="btn-secondary-sm convert-zip-btn" data-ext="html,htm">
+                    .ZIP a .HTML
                   </button>
                 </div>
               </div>
@@ -433,28 +705,71 @@
         <section id="tab-security" class="tab-panel">
           <div class="panel-scroll">
             <div class="card">
-              <div class="row-between">
-                <h2>Perfil y Seguridad E2EE</h2>
+              <div class="row-gap">
+                <div id="secAvatarCircle" class="avatar-circle lg" aria-hidden="true">UF</div>
+                <div>
+                  <h2>Perfil y Seguridad E2EE</h2>
+                  <p class="muted">Identidad criptográfica ECDH P-256 y configuración de dispositivo</p>
+                </div>
               </div>
               <div class="kv-grid">
-                <div><span class="muted">Cuenta</span><strong id="secDisplayName">-</strong></div>
-                <div><span class="muted">Correo / Tipo</span><strong id="secEmail">-</strong></div>
-                <div><span class="muted">UID</span><strong class="mono" id="secUid">-</strong></div>
+                <div><span class="muted" id="secLabelAccount">Cuenta</span><strong id="secDisplayName">-</strong></div>
+                <div>
+                  <span class="muted" id="secLabelPhone">Número corto (WhatsApp)</span>
+                  <div class="row-between">
+                    <strong class="mono" id="secPhoneNumber">098 222 456</strong>
+                    <button id="copyPhoneNumberBtn" class="btn-ghost-sm" type="button">Copiar</button>
+                  </div>
+                </div>
+                <div><span class="muted" id="secLabelType">Correo / Tipo</span><strong id="secEmail">-</strong></div>
                 <div><span class="muted">Safety Number</span><strong class="mono" id="secFingerprint">-</strong></div>
                 <div><span class="muted">Clave Pública (Base64)</span><p class="mono" id="secPubKey">-</p></div>
               </div>
             </div>
 
-            <div class="card" id="pushNotificationsCard">
+            <div class="card hidden" id="secSantaElenaCard">
               <div class="row-between wrap-row">
                 <div>
-                  <div class="row-gap">
-                    <h3>🔔 Notificaciones push de mensajes nuevos</h3>
-                    <span id="pushNotificationsBadge" class="pill">Habilitadas</span>
+                  <h3 id="secSantaElenaTitle">Colegio Santa Elena · Local</h3>
+                  <p class="muted" id="secSantaElenaCampusLabel">-</p>
+                </div>
+                <div class="row-gap">
+                  <button id="switchCampusMvdBtn" class="chip" type="button">Montevideo</button>
+                  <button id="switchCampusLagBtn" class="chip" type="button">Lagomar</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="secLanguageCard">
+              <div class="row-between wrap-row">
+                <div>
+                  <h3 id="secLanguageTitle">Idioma de la aplicación</h3>
+                  <p class="muted" id="secLanguageDesc">Cambiá entre Español e Inglés en cualquier momento.</p>
+                </div>
+                <div class="row-gap">
+                  <button id="settingsLangEsBtn" class="chip active" type="button">Español</button>
+                  <button id="settingsLangEnBtn" class="chip" type="button">English</button>
+                </div>
+              </div>
+            </div>
+
+            <div class="card" id="pushNotificationsCard">
+              <div class="row-between wrap-row">
+                <div class="row-gap">
+                  <span class="icon-circle-badge" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M12 22c1.1 0 2-.9 2-2h-4c0 1.1.89 2 2 2zm6-6v-5c0-3.07-1.64-5.64-4.5-6.32V4c0-.83-.67-1.5-1.5-1.5s-1.5.67-1.5 1.5v.68C7.63 5.36 6 7.92 6 11v5l-2 2v1h16v-1l-2-2z" />
+                    </svg>
+                  </span>
+                  <div>
+                    <div class="row-gap">
+                      <h3>Notificaciones push de mensajes nuevos</h3>
+                      <span id="pushNotificationsBadge" class="pill">Habilitadas</span>
+                    </div>
+                    <p class="muted">
+                      Recibí alertas de escritorio cuando lleguen mensajes nuevos cifrados (Windows, macOS y Linux).
+                    </p>
                   </div>
-                  <p class="muted">
-                    Recibí alertas de escritorio cuando lleguen mensajes nuevos cifrados (Windows, macOS y Linux).
-                  </p>
                 </div>
                 <div class="row-gap">
                   <button id="testNotificationBtn" class="btn-secondary-sm" type="button">Probar</button>
@@ -470,13 +785,25 @@
             <!-- Anuncios en Reels (24h Gratis vs planes pagos + Video obligatorio) -->
             <div class="card" id="adsSettingsCard">
               <div class="row-between wrap-row">
-                <div>
-                  <h2>📢 Anuncios en Reels / Shorts</h2>
-                  <p class="muted">
-                    Tu anuncio es <strong>GRATIS por 24 horas</strong>. Planes de 3, 5, 7 días o 1 mes son pagos.
-                  </p>
+                <div class="row-gap">
+                  <span class="icon-circle-badge secondary" aria-hidden="true">
+                    <svg class="ui-icon" viewBox="0 0 24 24" fill="currentColor">
+                      <path d="M18 11v2h4v-2h-4zm-2 6.61c.96.71 2.21 1.65 3.2 2.39.4-.53.8-1.07 1.2-1.6-.99-.74-2.24-1.68-3.2-2.4-.4.54-.8 1.08-1.2 1.61zM20.4 5.6c-.4-.53-.8-1.07-1.2-1.6-.99.74-2.24 1.68-3.2 2.4.4.53.8 1.07 1.2 1.6.96-.72 2.21-1.65 3.2-2.4zM4 9c-1.1 0-2 .9-2 2v2c0 1.1.9 2 2 2h1v4h2v-4h1l5 3V6L8 9H4zm11.5 3c0-1.33-.58-2.53-1.5-3.35v6.69c.92-.81 1.5-2.01 1.5-3.34z" />
+                    </svg>
+                  </span>
+                  <div>
+                    <h2>Anuncios en Reels / Shorts</h2>
+                    <p class="muted">
+                      Tu anuncio es <strong>GRATIS por 24 horas</strong>. Planes de 3, 5, 7 días o 1 mes son pagos.
+                    </p>
+                  </div>
                 </div>
-                <button id="previewInReelsBtn" class="btn-secondary-sm">🎬 Ver en Reels</button>
+                <button id="previewInReelsBtn" class="btn-secondary-sm">
+                  <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                    <path d="m18 4 2 4h-3l-2-4h-2l2 4h-3l-2-4H8l2 4H7L5 4H4c-1.1 0-2 .9-2 2v12c0 1.1.9 2 2 2h16c1.1 0 2-.9 2-2V4h-4zm-8 12.5v-6l5 3-5 3z" />
+                  </svg>
+                  Ver en Reels
+                </button>
               </div>
 
               <div class="ad-form-grid">
@@ -503,10 +830,13 @@
               <div class="row-between wrap-row ad-video-requirement">
                 <div class="row-gap wrap-row">
                   <label class="file-btn">
-                    🎬 Adjuntar video obligatorio
+                    <svg class="ui-icon ui-icon-sm" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+                      <path d="M17 10.5V7c0-.55-.45-1-1-1H4c-.55 0-1 .45-1 1v10c0 .55.45 1 1 1h12c.55 0 1-.45 1-1v-3.5l4 4v-11l-4 4z" />
+                    </svg>
+                    Adjuntar video obligatorio
                     <input type="file" id="adVideoInput" accept="video/*" hidden />
                   </label>
-                  <span id="adVideoStatusText" class="muted">⚠️ Video obligatorio para crear el anuncio</span>
+                  <span id="adVideoStatusText" class="muted status-warn">Video obligatorio para crear el anuncio</span>
                 </div>
                 <button id="createAdCampaignBtn" class="btn-primary" disabled>Publicar anuncio</button>
               </div>

@@ -40,22 +40,36 @@ jobs:
         with:
           gradle-version: ${{ env.GRADLE_VERSION }}
 
-      - name: Restaurar debug.keystore para firma debugConfig
+      - name: Configurar Keystore de lanzamiento (compatibilidad Honor / Android 15+)
+        env:
+          RELEASE_KEYSTORE_BASE64: ${{ secrets.RELEASE_KEYSTORE_BASE64 }}
+          STORE_PASSWORD: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
         run: |
-          if [ ! -f "debug.keystore" ]; then
-            if [ -f "debug.keystore.base64" ]; then
-              base64 -d debug.keystore.base64 > debug.keystore
-            else
-              keytool -genkeypair -v \
-                -keystore debug.keystore \
-                -storepass android \
-                -alias androiddebugkey \
-                -keypass android \
-                -keyalg RSA \
-                -keysize 2048 \
-                -validity 10000 \
-                -dname "CN=Android Debug,O=Android,C=US"
+          if [ -n "${RELEASE_KEYSTORE_BASE64:-}" ]; then
+            printf '%s' "$RELEASE_KEYSTORE_BASE64" | base64 -d > ci-release.keystore
+          else
+            if [ ! -f "debug.keystore" ]; then
+              if [ -f "debug.keystore.base64" ]; then
+                base64 -d debug.keystore.base64 > debug.keystore
+              else
+                keytool -genkeypair -v \
+                  -keystore debug.keystore \
+                  -storepass android \
+                  -alias androiddebugkey \
+                  -keypass android \
+                  -keyalg RSA \
+                  -keysize 2048 \
+                  -validity 10000 \
+                  -dname "CN=Android Debug,O=Android,C=US"
+              fi
             fi
+            cp debug.keystore ci-release.keystore
+            keytool -changealias \
+              -keystore ci-release.keystore \
+              -storepass android \
+              -alias androiddebugkey \
+              -destalias upload
           fi
 
       - name: Configurar Firebase google-services.json (si existe secreto) y .env
@@ -69,16 +83,43 @@ jobs:
             printf '%s' "$GOOGLE_SERVICES_JSON" > app/google-services.json
           fi
 
-      - name: Ejecutar pruebas unitarias y compilar APK Debug
+      - name: Ejecutar pruebas unitarias y compilar APK Release compatible (16KB + firma v1/v2/v3)
+        env:
+          STORE_PASSWORD_ENV: ${{ secrets.STORE_PASSWORD }}
+          KEY_PASSWORD_ENV: ${{ secrets.KEY_PASSWORD }}
         run: |
-          gradle :app:testDebugUnitTest :app:assembleDebug --no-daemon
-          cp app/build/outputs/apk/debug/app-debug.apk app/build/outputs/apk/debug/Facuedu.uy-Mennseger-Android.apk
+          export KEYSTORE_PATH="$PWD/ci-release.keystore"
+          export STORE_PASSWORD="${STORE_PASSWORD_ENV:-android}"
+          export KEY_PASSWORD="${KEY_PASSWORD_ENV:-android}"
+          gradle :app:testDebugUnitTest :app:assembleRelease --no-daemon
+
+          RAW_APK="app/build/outputs/apk/release/app-release.apk"
+          ALIGNED_APK="app/build/outputs/apk/release/app-release-aligned.apk"
+          FINAL_APK="app/build/outputs/apk/release/Facuedu.uy-Mennseger-Android.apk"
+
+          BUILD_TOOLS_DIR=$(ls -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
+          if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/zipalign" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
+            "$BUILD_TOOLS_DIR/zipalign" -f -p -P 16 4 "$RAW_APK" "$ALIGNED_APK"
+            "$BUILD_TOOLS_DIR/apksigner" sign \
+              --ks "$KEYSTORE_PATH" \
+              --ks-key-alias upload \
+              --ks-pass "pass:$STORE_PASSWORD" \
+              --key-pass "pass:$KEY_PASSWORD" \
+              --v1-signing-enabled true \
+              --v2-signing-enabled true \
+              --v3-signing-enabled true \
+              --out "$FINAL_APK" \
+              "$ALIGNED_APK"
+            "$BUILD_TOOLS_DIR/apksigner" verify --verbose "$FINAL_APK"
+          else
+            cp "$RAW_APK" "$FINAL_APK"
+          fi
 
       - name: Subir artefacto Android (.apk)
         uses: actions/upload-artifact@v4
         with:
           name: facuedu-mennseger-android-apk
-          path: app/build/outputs/apk/debug/Facuedu.uy-Mennseger-Android.apk
+          path: app/build/outputs/apk/release/Facuedu.uy-Mennseger-Android.apk
           if-no-files-found: error
 
   build-ios:
@@ -232,9 +273,31 @@ jobs:
             desktop-client/dist/*.AppImage
           if-no-files-found: error
 
+  build-html:
+    name: Web Portal (.html)
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repositorio
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js ${{ env.NODE_VERSION }}
+        uses: actions/setup-node@v4
+        with:
+          node-version: ${{ env.NODE_VERSION }}
+
+      - name: Generar paquete único HTML para navegador y Workflows
+        run: node scripts/generate_workflow_html.mjs
+
+      - name: Subir artefacto HTML (.html)
+        uses: actions/upload-artifact@v4
+        with:
+          name: facuedu-mennseger-html
+          path: dist-html/Facuedu.uy-Mennseger-Workflow.html
+          if-no-files-found: error
+
   release:
     name: Publicar GitHub Release (Descarga directa sin .ZIP)
-    needs: [android-apk, build-ios, build-windows, build-macos, build-linux-ubuntu]
+    needs: [android-apk, build-ios, build-windows, build-macos, build-linux-ubuntu, build-html]
     if: ${{ github.event_name != 'pull_request' }}
     runs-on: ubuntu-latest
     steps:
@@ -260,3 +323,4 @@ jobs:
             release-assets/*.pkg
             release-assets/*.deb
             release-assets/*.AppImage
+            release-assets/*.html

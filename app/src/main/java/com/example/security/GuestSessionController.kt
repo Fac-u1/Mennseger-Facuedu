@@ -6,6 +6,7 @@ import android.content.Intent
 import android.os.Binder
 import android.os.IBinder
 import android.util.Log
+import com.example.auth.PhoneNumberFormatter
 import com.example.crypto.CryptoManager
 import com.example.data.repository.EphemeralGuestRepository
 import com.example.notifications.MessageNotificationManager
@@ -20,6 +21,7 @@ private const val TAG = "GuestSession"
 data class EphemeralGuestSession(
     val uid: String,
     val displayName: String,
+    val phoneNumber: String,
     val repository: EphemeralGuestRepository,
     val cryptoManager: CryptoManager
 )
@@ -35,6 +37,7 @@ object GuestSessionController {
         val session = EphemeralGuestSession(
             uid = guestUid,
             displayName = "Invitado #$suffix",
+            phoneNumber = PhoneNumberFormatter.deriveShortNumber(guestUid),
             repository = EphemeralGuestRepository(guestUid),
             cryptoManager = CryptoManager(context.applicationContext, ephemeralOnly = true)
         )

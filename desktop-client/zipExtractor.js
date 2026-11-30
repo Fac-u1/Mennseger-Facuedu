@@ -2,7 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const zlib = require('zlib');
 
-const INSTALLER_EXTENSIONS = new Set(['exe', 'dmg', 'pkg', 'appimage', 'deb', 'apk', 'ipa']);
+const INSTALLER_EXTENSIONS = new Set(['exe', 'dmg', 'pkg', 'appimage', 'deb', 'apk', 'ipa', 'html', 'htm']);
 const EOCD_SIG = 0x06054b50;
 const CD_SIG = 0x02014b50;
 const LFH_SIG = 0x04034b50;

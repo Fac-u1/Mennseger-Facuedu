@@ -50,6 +50,8 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import com.example.auth.PhoneNumberFormatter
+import com.example.i18n.AppStrings
 import com.example.media.SocialShareHelper
 import com.example.media.SocialShareTarget
 import com.example.ui.theme.SocialFacebook
@@ -63,25 +65,29 @@ fun E2eeKeyShareCard(
     displayName: String,
     publicKeyFingerprint: String,
     publicKeyBase64: String,
+    phoneNumber: String = PhoneNumberFormatter.deriveShortNumber(uid),
+    strings: AppStrings = AppStrings.ES,
     modifier: Modifier = Modifier
 ) {
     val context = LocalContext.current
     val clipboard = LocalClipboardManager.current
 
-    val shareLink = remember(uid, displayName, publicKeyFingerprint, publicKeyBase64) {
+    val shareLink = remember(uid, displayName, publicKeyFingerprint, publicKeyBase64, phoneNumber) {
         SocialShareHelper.buildE2eeShareLink(
             uid = uid,
             displayName = displayName,
             publicKeyFingerprint = publicKeyFingerprint,
-            publicKeyBase64 = publicKeyBase64
+            publicKeyBase64 = publicKeyBase64,
+            phoneNumber = phoneNumber
         )
     }
 
-    val shareMessage = remember(displayName, publicKeyFingerprint, shareLink) {
+    val shareMessage = remember(displayName, publicKeyFingerprint, shareLink, phoneNumber) {
         SocialShareHelper.buildE2eeShareMessage(
             displayName = displayName,
             publicKeyFingerprint = publicKeyFingerprint,
-            link = shareLink
+            link = shareLink,
+            phoneNumber = phoneNumber
         )
     }
 
@@ -109,17 +115,17 @@ fun E2eeKeyShareCard(
                 ) {
                     Icon(
                         imageVector = Icons.Filled.Key,
-                        contentDescription = "Clave E2EE",
+                        contentDescription = "E2EE Key",
                         tint = MaterialTheme.colorScheme.onSecondaryContainer
                     )
                 }
                 Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = "Compartir clave E2EE con vínculo",
+                        text = strings.shareKeyTitle,
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Enviá tu enlace cifrado ECDH P-256 para chatear al instante",
+                        text = strings.shareKeySubtitle,
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -146,7 +152,7 @@ fun E2eeKeyShareCard(
                     )
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "Huella: $publicKeyFingerprint",
+                            text = "$phoneNumber · $publicKeyFingerprint",
                             style = MaterialTheme.typography.labelSmall,
                             color = MaterialTheme.colorScheme.primary,
                             maxLines = 1,
@@ -163,7 +169,7 @@ fun E2eeKeyShareCard(
                     IconButton(
                         onClick = {
                             clipboard.setText(AnnotatedString(shareLink))
-                            Toast.makeText(context, "Vínculo E2EE copiado", Toast.LENGTH_SHORT).show()
+                            Toast.makeText(context, strings.linkCopied, Toast.LENGTH_SHORT).show()
                         },
                         modifier = Modifier
                             .minimumInteractiveComponentSize()
@@ -171,14 +177,14 @@ fun E2eeKeyShareCard(
                     ) {
                         Icon(
                             imageVector = Icons.Filled.ContentCopy,
-                            contentDescription = "Copiar vínculo E2EE"
+                            contentDescription = strings.copyLink
                         )
                     }
                 }
             }
 
             Text(
-                text = "Compartir directamente en:",
+                text = strings.shareDirectlyIn,
                 style = MaterialTheme.typography.labelMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
@@ -245,7 +251,7 @@ fun E2eeKeyShareCard(
                     }
                 )
                 SocialTargetButton(
-                    label = "Más",
+                    label = strings.moreLabel,
                     icon = Icons.Filled.MoreHoriz,
                     accentColor = MaterialTheme.colorScheme.primary,
                     testTag = "share_e2ee_more",
@@ -274,7 +280,7 @@ fun E2eeKeyShareCard(
             ) {
                 Icon(Icons.Filled.Share, contentDescription = null)
                 Spacer(modifier = Modifier.width(8.dp))
-                Text("Abrir hoja de compartir del sistema")
+                Text(strings.openSystemShare)
             }
         }
     }

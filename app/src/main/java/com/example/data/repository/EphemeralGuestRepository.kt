@@ -154,6 +154,50 @@ class EphemeralGuestRepository(
         msgId
     }
 
+    override suspend fun sendIncomingMessage(
+        chatId: String,
+        senderId: String,
+        senderName: String,
+        memberUids: List<String>,
+        ciphertext: String,
+        iv: String,
+        messageType: String,
+        previewCipher: String,
+        previewIv: String
+    ): Result<String> = runCatching {
+        val msgId = UUID.randomUUID().toString()
+        val now = Timestamp.now()
+        val message = EncryptedMessage(
+            id = msgId,
+            chatId = chatId,
+            senderId = senderId.ifBlank { "teacher" },
+            senderName = senderName.ifBlank { "Maestra" },
+            memberUids = (listOf(guestUid) + memberUids).distinct(),
+            ciphertext = ciphertext,
+            iv = iv,
+            messageType = messageType,
+            createdAt = now
+        )
+        messagesFlow.update { current ->
+            val updatedList = current[chatId].orEmpty() + message
+            current + (chatId to updatedList)
+        }
+        chatsFlow.update { chats ->
+            chats.map { chat ->
+                if (chat.id == chatId) {
+                    chat.copy(
+                        lastPreviewCipher = previewCipher.take(500),
+                        lastPreviewIv = previewIv.take(64),
+                        updatedAt = now
+                    )
+                } else {
+                    chat
+                }
+            }
+        }
+        msgId
+    }
+
     override fun observeContacts(userId: String): Flow<List<SavedContact>> =
         contactsFlow.map { list -> list.sortedBy { it.displayName.lowercase() } }
 

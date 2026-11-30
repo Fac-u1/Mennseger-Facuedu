@@ -102,7 +102,7 @@ fun ZipConverterCard(
                         style = MaterialTheme.typography.titleMedium
                     )
                     Text(
-                        text = "Extraé .exe, .dmg, .pkg, .AppImage, .deb, .apk o .ipa desde un .zip descargado de GitHub Actions",
+                        text = "Extraé .exe, .dmg, .pkg, .AppImage, .deb, .apk, .ipa o .html desde un .zip descargado de GitHub Actions",
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant
                     )
@@ -121,6 +121,7 @@ fun ZipConverterCard(
                         InstallerPlatformFilter.LINUX_UBUNTU -> ".ZIP → .AppImage/.DEB"
                         InstallerPlatformFilter.ANDROID -> ".ZIP → .APK"
                         InstallerPlatformFilter.IOS -> ".ZIP → .IPA"
+                        InstallerPlatformFilter.HTML -> ".ZIP → .HTML"
                     }
                     FilterChip(
                         selected = activeFilter == filterOption,
@@ -205,7 +206,7 @@ fun ZipConverterCard(
 
                         if (displayEntries.isEmpty()) {
                             Text(
-                                text = "Este .ZIP no contiene instaladores (.exe, .dmg, .pkg, .AppImage, .deb, .apk, .ipa). Si descargaste el código fuente, usá el artefacto compilado de GitHub Actions o el enlace directo de Releases.",
+                                text = "Este .ZIP no contiene instaladores ni HTML (.exe, .dmg, .pkg, .AppImage, .deb, .apk, .ipa, .html). Si descargaste el código fuente, usá el artefacto compilado de GitHub Actions o el enlace directo de Releases.",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )

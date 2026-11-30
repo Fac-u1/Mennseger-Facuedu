@@ -55,6 +55,27 @@ interface MessengerDataSource {
         previewIv: String = iv
     ): Result<String>
 
+    suspend fun sendIncomingMessage(
+        chatId: String,
+        senderId: String,
+        senderName: String,
+        memberUids: List<String>,
+        ciphertext: String,
+        iv: String,
+        messageType: String = "text",
+        previewCipher: String = ciphertext.take(400),
+        previewIv: String = iv
+    ): Result<String> = sendMessage(
+        chatId = chatId,
+        senderName = senderName,
+        memberUids = memberUids,
+        ciphertext = ciphertext,
+        iv = iv,
+        messageType = messageType,
+        previewCipher = previewCipher,
+        previewIv = previewIv
+    )
+
     fun observeContacts(userId: String): Flow<List<SavedContact>>
 
     suspend fun lookupDirectoryCard(targetUid: String): Result<DirectoryCard?>

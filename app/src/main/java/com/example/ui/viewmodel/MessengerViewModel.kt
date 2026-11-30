@@ -9,6 +9,8 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.example.ai.FacuAiService
 import com.example.ai.PhraseTone
+import com.example.auth.LocalAccountManager
+import com.example.auth.PhoneNumberFormatter
 import com.example.crypto.CryptoManager
 import com.example.crypto.E2eeLinkHelper
 import com.example.data.model.EncryptedChat
@@ -17,8 +19,11 @@ import com.example.data.model.SavedContact
 import com.example.data.model.UserProfile
 import com.example.data.model.VideoCallSession
 import com.example.data.repository.MessengerDataSource
+import com.example.i18n.AppLanguage
 import com.example.media.DocumentHelper
 import com.example.media.PickedDocument
+import com.example.study.SantaElenaCampus
+import com.example.study.SantaElenaStudyCatalog
 import com.google.firebase.firestore.FirebaseFirestoreException
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
@@ -90,7 +95,11 @@ class MessengerViewModel(
     val currentUserId: String,
     val currentUserName: String,
     private val currentUserEmail: String?,
-    private val currentUserPhotoUrl: String?
+    private val currentUserPhotoUrl: String?,
+    val accountKind: String = LocalAccountManager.ACCOUNT_KIND_STANDARD,
+    val campusId: String? = null,
+    val currentPhoneNumber: String = PhoneNumberFormatter.deriveShortNumber(currentUserId),
+    private val languageProvider: () -> AppLanguage = { AppLanguage.ES }
 ) : ViewModel() {
 
     private val _selectedChatId = MutableStateFlow<String?>(null)
@@ -133,7 +142,7 @@ class MessengerViewModel(
         .map<List<EncryptedChat>, UiState<List<DecryptedChatItem>>> { chats ->
             if (chats.isEmpty() && !starterBootstrapped) {
                 starterBootstrapped = true
-                ensureStarterVaultChat()
+                ensureStarterChats()
             }
             val items = chats.map { chat ->
                 val preview = if (chat.lastPreviewCipher.isNotBlank() && chat.lastPreviewIv.isNotBlank()) {
@@ -261,15 +270,73 @@ class MessengerViewModel(
         }
     }
 
-    private fun ensureStarterVaultChat() {
+    private fun ensureStarterChats() {
         viewModelScope.launch {
+            val lang = languageProvider()
             repository.createChat(
-                title = "Bóveda Cifrada Personal",
+                title = if (lang == AppLanguage.EN) "Personal Encrypted Vault" else "Bóveda Cifrada Personal",
                 chatType = "vault",
                 memberUids = listOf(currentUserId),
-                peerName = currentUserName,
+                peerName = currentPhoneNumber,
                 peerPublicKey = cryptoManager.publicKeyBase64
             )
+            val campus = SantaElenaCampus.fromWireId(campusId)
+            if (accountKind == LocalAccountManager.ACCOUNT_KIND_SANTA_ELENA_STUDY && campus != null) {
+                seedTeachersForCampusInternal(campus, lang)
+            }
+        }
+    }
+
+    fun seedTeachersForCampus(campus: SantaElenaCampus) {
+        viewModelScope.launch {
+            seedTeachersForCampusInternal(campus, languageProvider())
+        }
+    }
+
+    private suspend fun seedTeachersForCampusInternal(campus: SantaElenaCampus, lang: AppLanguage) {
+        val existingChats = (chatsState.value as? UiState.Success)?.data.orEmpty()
+        val existingContacts = (contactsState.value as? UiState.Success)?.data.orEmpty()
+        val teachers = SantaElenaStudyCatalog.teachersForCampus(campus).asReversed()
+        for (teacher in teachers) {
+            val alreadyHasChat = existingChats.any {
+                it.chat.memberUids.contains(teacher.uid)
+            }
+            if (!alreadyHasChat) {
+                val welcome = teacher.welcomeMessage(currentUserName, lang)
+                val chatId = repository.createChat(
+                    title = teacher.chatTitle(lang),
+                    chatType = "teacher",
+                    memberUids = listOf(currentUserId, teacher.uid),
+                    peerName = "${teacher.name} · ${teacher.phoneNumber}",
+                    peerPublicKey = cryptoManager.publicKeyBase64
+                ).getOrNull()
+
+                if (chatId != null) {
+                    val enc = cryptoManager.encryptText(welcome, chatId, cryptoManager.publicKeyBase64)
+                    repository.sendIncomingMessage(
+                        chatId = chatId,
+                        senderId = teacher.uid,
+                        senderName = teacher.name,
+                        memberUids = listOf(currentUserId, teacher.uid),
+                        ciphertext = enc.ciphertextBase64,
+                        iv = enc.ivBase64,
+                        messageType = "text",
+                        previewCipher = enc.ciphertextBase64,
+                        previewIv = enc.ivBase64
+                    )
+                }
+            }
+
+            val alreadyContact = existingContacts.any { it.contactUid == teacher.uid }
+            if (!alreadyContact) {
+                repository.addContact(
+                    contactUid = teacher.uid,
+                    displayName = teacher.chatTitle(lang),
+                    handle = teacher.phoneNumber,
+                    publicKeyBase64 = cryptoManager.publicKeyBase64,
+                    keyFingerprint = cryptoManager.keyFingerprint
+                )
+            }
         }
     }
 
@@ -292,51 +359,116 @@ class MessengerViewModel(
 
     fun createEncryptedChat(title: String, contactUidInput: String = "", onCreated: (String) -> Unit = {}) {
         viewModelScope.launch {
-            val cleanUid = contactUidInput.trim()
-            if (cleanUid.isNotBlank() && cleanUid != currentUserId) {
-                val cardResult = repository.lookupDirectoryCard(cleanUid)
-                val card = cardResult.getOrNull()
-                if (card != null) {
-                    val result = repository.createChat(
-                        title = title.ifBlank { card.displayName },
-                        chatType = "direct",
-                        memberUids = listOf(currentUserId, card.userId),
-                        peerName = card.displayName,
-                        peerPublicKey = card.publicKeyBase64
-                    )
-                    result.onSuccess { newId ->
-                        _selectedChatId.value = newId
-                        onCreated(newId)
-                    }.onFailure {
-                        _statusBanner.value = it.localizedMessage ?: "No se pudo crear el chat."
+            val lang = languageProvider()
+            val cleanInput = contactUidInput.trim()
+            val normalizedPhone = PhoneNumberFormatter.normalizeShortNumberOrNull(cleanInput)
+            val matchedTeacher = SantaElenaStudyCatalog.findTeacherByInput(cleanInput)
+            val savedContacts = (contactsState.value as? UiState.Success)?.data.orEmpty()
+            val matchedContact = savedContacts.firstOrNull { contact ->
+                contact.contactUid.equals(cleanInput, ignoreCase = true) ||
+                    (normalizedPhone != null && PhoneNumberFormatter.digitsOnly(contact.handle) == PhoneNumberFormatter.digitsOnly(normalizedPhone))
+            }
+
+            when {
+                matchedTeacher != null -> {
+                    val existing = (chatsState.value as? UiState.Success)?.data.orEmpty()
+                        .firstOrNull { it.chat.memberUids.contains(matchedTeacher.uid) }
+                    if (existing != null) {
+                        _selectedChatId.value = existing.chat.id
+                        onCreated(existing.chat.id)
+                    } else {
+                        val result = repository.createChat(
+                            title = title.ifBlank { matchedTeacher.chatTitle(lang) },
+                            chatType = "teacher",
+                            memberUids = listOf(currentUserId, matchedTeacher.uid),
+                            peerName = "${matchedTeacher.name} · ${matchedTeacher.phoneNumber}",
+                            peerPublicKey = cryptoManager.publicKeyBase64
+                        )
+                        result.onSuccess { newId ->
+                            val welcome = matchedTeacher.welcomeMessage(currentUserName, lang)
+                            val enc = cryptoManager.encryptText(welcome, newId, cryptoManager.publicKeyBase64)
+                            repository.sendIncomingMessage(
+                                chatId = newId,
+                                senderId = matchedTeacher.uid,
+                                senderName = matchedTeacher.name,
+                                memberUids = listOf(currentUserId, matchedTeacher.uid),
+                                ciphertext = enc.ciphertextBase64,
+                                iv = enc.ivBase64
+                            )
+                            _selectedChatId.value = newId
+                            onCreated(newId)
+                        }.onFailure {
+                            _statusBanner.value = it.localizedMessage ?: "No se pudo crear el chat."
+                        }
                     }
-                } else {
-                    _statusBanner.value = "No se encontró el UID en el directorio público. Se creó como sala cifrada."
+                }
+
+                cleanInput.isNotBlank() && cleanInput != currentUserId && normalizedPhone != currentPhoneNumber -> {
+                    val lookupKey = matchedContact?.contactUid ?: cleanInput
+                    val cardResult = repository.lookupDirectoryCard(lookupKey)
+                    val card = cardResult.getOrNull()
+                    if (card != null) {
+                        val peerNumber = PhoneNumberFormatter.deriveShortNumber(card.userId)
+                        val result = repository.createChat(
+                            title = title.ifBlank { card.displayName },
+                            chatType = "direct",
+                            memberUids = listOf(currentUserId, card.userId),
+                            peerName = "${card.displayName} · $peerNumber",
+                            peerPublicKey = card.publicKeyBase64
+                        )
+                        result.onSuccess { newId ->
+                            _selectedChatId.value = newId
+                            onCreated(newId)
+                        }.onFailure {
+                            _statusBanner.value = it.localizedMessage ?: "No se pudo crear el chat."
+                        }
+                    } else if (matchedContact != null || normalizedPhone != null) {
+                        val peerPhone = normalizedPhone ?: PhoneNumberFormatter.displayNumber(lookupKey, matchedContact?.handle)
+                        val peerUid = matchedContact?.contactUid ?: "num_${PhoneNumberFormatter.digitsOnly(peerPhone)}"
+                        val resolvedTitle = title.ifBlank { matchedContact?.displayName ?: peerPhone }
+                        val result = repository.createChat(
+                            title = resolvedTitle,
+                            chatType = "direct",
+                            memberUids = listOf(currentUserId, peerUid),
+                            peerName = peerPhone,
+                            peerPublicKey = matchedContact?.publicKeyBase64?.ifBlank { cryptoManager.publicKeyBase64 }
+                                ?: cryptoManager.publicKeyBase64
+                        )
+                        result.onSuccess { newId ->
+                            _selectedChatId.value = newId
+                            onCreated(newId)
+                        }.onFailure {
+                            _statusBanner.value = it.localizedMessage ?: "No se pudo crear el chat."
+                        }
+                    } else {
+                        val result = repository.createChat(
+                            title = title.ifBlank { "Sala Segura" },
+                            chatType = "group",
+                            memberUids = listOf(currentUserId),
+                            peerName = title.ifBlank { "Sala Segura" },
+                            peerPublicKey = cryptoManager.publicKeyBase64
+                        )
+                        result.onSuccess { newId ->
+                            _selectedChatId.value = newId
+                            onCreated(newId)
+                        }
+                    }
+                }
+
+                else -> {
                     val result = repository.createChat(
-                        title = title.ifBlank { "Sala Segura" },
-                        chatType = "group",
+                        title = title.ifBlank { if (lang == AppLanguage.EN) "E2EE Channel" else "Canal Cifrado E2EE" },
+                        chatType = "vault",
                         memberUids = listOf(currentUserId),
-                        peerName = title.ifBlank { "Sala Segura" },
+                        peerName = title.ifBlank { "$currentUserName · $currentPhoneNumber" },
                         peerPublicKey = cryptoManager.publicKeyBase64
                     )
                     result.onSuccess { newId ->
                         _selectedChatId.value = newId
                         onCreated(newId)
+                    }.onFailure {
+                        _statusBanner.value = it.localizedMessage ?: "Error al crear el chat."
                     }
-                }
-            } else {
-                val result = repository.createChat(
-                    title = title.ifBlank { "Canal Cifrado E2EE" },
-                    chatType = "vault",
-                    memberUids = listOf(currentUserId),
-                    peerName = title.ifBlank { currentUserName },
-                    peerPublicKey = cryptoManager.publicKeyBase64
-                )
-                result.onSuccess { newId ->
-                    _selectedChatId.value = newId
-                    onCreated(newId)
-                }.onFailure {
-                    _statusBanner.value = it.localizedMessage ?: "Error al crear el chat."
                 }
             }
         }
@@ -344,21 +476,51 @@ class MessengerViewModel(
 
     fun addContactByUid(contactUid: String, aliasName: String) {
         viewModelScope.launch {
-            val cleanUid = contactUid.trim()
-            if (cleanUid.isBlank()) return@launch
-            val card = repository.lookupDirectoryCard(cleanUid).getOrNull()
-            val name = card?.displayName ?: aliasName.ifBlank { "Contacto E2EE" }
-            val handle = card?.handle ?: "@${cleanUid.take(8)}"
+            val cleanInput = contactUid.trim()
+            if (cleanInput.isBlank()) return@launch
+            val lang = languageProvider()
+            val teacher = SantaElenaStudyCatalog.findTeacherByInput(cleanInput)
+            if (teacher != null) {
+                repository.addContact(
+                    contactUid = teacher.uid,
+                    displayName = aliasName.ifBlank { teacher.chatTitle(lang) },
+                    handle = teacher.phoneNumber,
+                    publicKeyBase64 = cryptoManager.publicKeyBase64,
+                    keyFingerprint = cryptoManager.keyFingerprint
+                ).onSuccess {
+                    _statusBanner.value = if (lang == AppLanguage.EN) {
+                        "Teacher ${teacher.name} (${teacher.phoneNumber}) saved."
+                    } else {
+                        "${teacher.name} (${teacher.phoneNumber}) guardada."
+                    }
+                }
+                return@launch
+            }
+
+            val normalizedPhone = PhoneNumberFormatter.normalizeShortNumberOrNull(cleanInput)
+            val resolvedUid = if (normalizedPhone != null) {
+                "num_${PhoneNumberFormatter.digitsOnly(normalizedPhone)}"
+            } else {
+                cleanInput
+            }
+            val card = repository.lookupDirectoryCard(resolvedUid).getOrNull()
+            val shortNumber = normalizedPhone ?: PhoneNumberFormatter.deriveShortNumber(resolvedUid)
+            val name = card?.displayName ?: aliasName.ifBlank { shortNumber }
+            val handle = shortNumber
             val pubKey = card?.publicKeyBase64 ?: ""
             val fp = card?.keyFingerprint ?: ""
             repository.addContact(
-                contactUid = cleanUid,
+                contactUid = resolvedUid,
                 displayName = name,
                 handle = handle,
                 publicKeyBase64 = pubKey,
                 keyFingerprint = fp
             ).onSuccess {
-                _statusBanner.value = "Contacto '$name' guardado con clave E2EE."
+                _statusBanner.value = if (lang == AppLanguage.EN) {
+                    "Contact '$name' ($shortNumber) saved."
+                } else {
+                    "Contacto '$name' ($shortNumber) guardado."
+                }
             }.onFailure {
                 _statusBanner.value = it.localizedMessage ?: "No se pudo agregar el contacto."
             }
@@ -436,7 +598,7 @@ class MessengerViewModel(
             if (rawText == _composerText.value) {
                 _composerText.value = ""
             }
-            repository.sendMessage(
+            val sendResult = repository.sendMessage(
                 chatId = chat.id,
                 senderName = currentUserName,
                 memberUids = chat.memberUids,
@@ -445,8 +607,38 @@ class MessengerViewModel(
                 messageType = messageType,
                 previewCipher = encrypted.ciphertextBase64,
                 previewIv = encrypted.ivBase64
-            ).onFailure {
+            )
+            sendResult.onFailure {
                 _statusBanner.value = it.localizedMessage ?: "Error al enviar mensaje cifrado."
+            }
+
+            if (sendResult.isSuccess) {
+                val teacher = SantaElenaStudyCatalog.findTeacherForChat(chat.peerName, chat.memberUids)
+                if (teacher != null) {
+                    val recent = (activeChatMessages.value as? UiState.Success)?.data
+                        ?.takeLast(6)
+                        ?.map { it.message.senderName to it.decryptedText }
+                        .orEmpty()
+                    val replyText = aiService.generateTeacherReply(
+                        teacher = teacher,
+                        studentName = currentUserName,
+                        studentMessage = cleanText,
+                        recentMessages = recent,
+                        language = languageProvider()
+                    )
+                    val replyEnc = cryptoManager.encryptText(replyText, chat.id, peerPub)
+                    repository.sendIncomingMessage(
+                        chatId = chat.id,
+                        senderId = teacher.uid,
+                        senderName = teacher.name,
+                        memberUids = chat.memberUids,
+                        ciphertext = replyEnc.ciphertextBase64,
+                        iv = replyEnc.ivBase64,
+                        messageType = "text",
+                        previewCipher = replyEnc.ciphertextBase64,
+                        previewIv = replyEnc.ivBase64
+                    )
+                }
             }
         }
     }
@@ -665,7 +857,11 @@ class MessengerViewModel(
             currentUserId: String,
             currentUserName: String,
             currentUserEmail: String?,
-            currentUserPhotoUrl: String?
+            currentUserPhotoUrl: String?,
+            accountKind: String = LocalAccountManager.ACCOUNT_KIND_STANDARD,
+            campusId: String? = null,
+            currentPhoneNumber: String = PhoneNumberFormatter.deriveShortNumber(currentUserId),
+            languageProvider: () -> AppLanguage = { AppLanguage.ES }
         ): ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 MessengerViewModel(
@@ -675,7 +871,11 @@ class MessengerViewModel(
                     currentUserId = currentUserId,
                     currentUserName = currentUserName,
                     currentUserEmail = currentUserEmail,
-                    currentUserPhotoUrl = currentUserPhotoUrl
+                    currentUserPhotoUrl = currentUserPhotoUrl,
+                    accountKind = accountKind,
+                    campusId = campusId,
+                    currentPhoneNumber = currentPhoneNumber,
+                    languageProvider = languageProvider
                 )
             }
         }

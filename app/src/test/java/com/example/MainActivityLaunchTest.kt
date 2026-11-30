@@ -9,16 +9,21 @@ import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsOff
 import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
+import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
 import androidx.compose.ui.test.performScrollTo
 import androidx.compose.ui.test.performTextInput
 import androidx.test.core.app.ApplicationProvider
 import com.example.auth.LocalAccountManager
+import com.example.i18n.AppLanguage
+import com.example.i18n.AppLanguageManager
 import com.example.notifications.MessageNotificationManager
 import com.example.security.GuestSessionController
 import com.google.firebase.FirebaseApp
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -48,6 +53,7 @@ class MainActivityLaunchTest {
         GuestSessionController.endAndWipeGuestSession(context)
         LocalAccountManager.resetForTest(context)
         MessageNotificationManager.resetForTest(context)
+        AppLanguageManager.resetForTest(context)
         Shadows.shadowOf(context).grantPermissions(Manifest.permission.POST_NOTIFICATIONS)
     }
 
@@ -57,11 +63,35 @@ class MainActivityLaunchTest {
         GuestSessionController.endAndWipeGuestSession(context)
         LocalAccountManager.resetForTest(context)
         MessageNotificationManager.resetForTest(context)
+        AppLanguageManager.resetForTest(context)
+    }
+
+    private fun dismissFirstLaunchLanguageDialogInSpanish() {
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("first_launch_language_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("lang_es_button").performClick()
+        composeRule.waitForIdle()
+    }
+
+    @Test
+    fun mainActivity_firstLaunchPromptsForLanguage_andSwitchesToEnglishCleanly() {
+        composeRule.waitForIdle()
+        composeRule.onNodeWithTag("first_launch_language_dialog").assertIsDisplayed()
+        composeRule.onNodeWithTag("lang_en_button").assertIsDisplayed().performClick()
+        composeRule.waitForIdle()
+
+        val appContext = ApplicationProvider.getApplicationContext<Context>()
+        assertEquals(AppLanguage.EN, AppLanguageManager.languageFlow(appContext).value)
+        assertTrue(AppLanguageManager.hasSelectedLanguageFlow(appContext).value)
+        composeRule.onNodeWithTag("first_launch_language_dialog").assertDoesNotExist()
+        composeRule.onNodeWithTag("auth_lang_es").performClick()
+        composeRule.waitForIdle()
+        assertEquals(AppLanguage.ES, AppLanguageManager.languageFlow(appContext).value)
     }
 
     @Test
     fun mainActivity_showsNamePasswordAndGuestWithoutGoogle_andSupportsGuestReels() {
-        composeRule.waitForIdle()
+        dismissFirstLaunchLanguageDialogInSpanish()
         assertNotNull(composeRule.activity)
 
         composeRule.onNodeWithTag("google_sign_in_button").assertDoesNotExist()
@@ -81,8 +111,39 @@ class MainActivityLaunchTest {
     }
 
     @Test
-    fun mainActivity_registerNameAndPasswordAccount_logsInAndSignsOutCleanly() {
+    fun mainActivity_santaElenaStudyMode_requiresCampusAndSignsInWithNameOnly() {
+        dismissFirstLaunchLanguageDialogInSpanish()
+
+        composeRule.onNodeWithTag("mode_santa_elena_chip").performScrollTo().performClick()
         composeRule.waitForIdle()
+
+        // Without selecting a campus, entering name & clicking submit shows campus error
+        composeRule.onNodeWithTag("study_name_input").performScrollTo().performTextInput("Valentina")
+        composeRule.onNodeWithTag("study_submit_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+        assertNull(LocalAccountManager.activeSessionFlow(RuntimeEnvironment.getApplication()).value)
+
+        // Select Sede Lagomar and submit without password
+        composeRule.onNodeWithTag("campus_lagomar_chip").performScrollTo().performClick()
+        composeRule.onNodeWithTag("study_submit_button").performScrollTo().performClick()
+        composeRule.waitForIdle()
+
+        val active = LocalAccountManager.activeSessionFlow(RuntimeEnvironment.getApplication()).value
+        assertNotNull(active)
+        assertEquals(LocalAccountManager.ACCOUNT_KIND_SANTA_ELENA_STUDY, active!!.accountKind)
+        assertEquals("lagomar", active.campusId)
+        composeRule.onNodeWithTag("santa_elena_study_banner").assertIsDisplayed()
+        composeRule.onNodeWithTag("filter_teachers_chip").performClick()
+        composeRule.waitUntil(timeoutMillis = 5_000) {
+            composeRule.onAllNodesWithText("Maestra Carolina · Lengua y Comunicación")
+                .fetchSemanticsNodes().isNotEmpty()
+        }
+        composeRule.onNodeWithText("Maestra Carolina · Lengua y Comunicación").assertIsDisplayed()
+    }
+
+    @Test
+    fun mainActivity_registerNameAndPasswordAccount_logsInAndSignsOutCleanly() {
+        dismissFirstLaunchLanguageDialogInSpanish()
         composeRule.onNodeWithTag("mode_register_chip").performScrollTo().performClick()
         composeRule.onNodeWithTag("account_name_input").performScrollTo().performTextInput("Facundo")
         composeRule.onNodeWithTag("account_password_input").performScrollTo().performTextInput("ClaveSegura2026")
@@ -102,7 +163,7 @@ class MainActivityLaunchTest {
 
     @Test
     fun mainActivity_securityPanelPushNotificationsToggleUpdatesPreference() {
-        composeRule.waitForIdle()
+        dismissFirstLaunchLanguageDialogInSpanish()
         composeRule.onNodeWithTag("mode_register_chip").performScrollTo().performClick()
         composeRule.onNodeWithTag("account_name_input").performScrollTo().performTextInput("NotifUser")
         composeRule.onNodeWithTag("account_password_input").performScrollTo().performTextInput("ClaveSegura2026")

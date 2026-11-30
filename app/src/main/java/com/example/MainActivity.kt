@@ -69,17 +69,35 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.filled.Language
+import androidx.compose.material.icons.filled.School
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
 import com.example.ai.FacuAiService
 import com.example.auth.LocalAccountManager
+import com.example.auth.PhoneNumberFormatter
 import com.example.crypto.CryptoManager
 import com.example.data.model.BundledPromoAds
 import com.example.data.repository.MessengerDataSource
 import com.example.data.repository.PersistentLocalRepository
+import com.example.i18n.AppLanguage
+import com.example.i18n.AppLanguageManager
+import com.example.i18n.AppStrings
 import com.example.media.SocialShareHelper
 import com.example.notifications.MessageNotificationManager
 import com.example.security.GuestCleanupService
 import com.example.security.GuestSessionController
 import com.example.security.configureAppCheck
+import com.example.study.SantaElenaCampus
 import com.example.ui.screens.AdsSettingsScreen
 import com.example.ui.screens.AiStudioScreen
 import com.example.ui.screens.AuthScreen
@@ -97,13 +115,22 @@ import com.example.ui.viewmodel.MessengerViewModel
 import com.example.ui.viewmodel.ReelsViewModel
 import com.example.ui.viewmodel.UiState
 
-private enum class MainTab(val label: String) {
-    CHATS("Chats"),
-    REELS("Reels"),
-    CALLS("Llamar"),
-    FACU_IA("FacuIA"),
-    DOWNLOAD("Bajar"),
-    SECURITY("Config")
+private enum class MainTab {
+    CHATS,
+    REELS,
+    CALLS,
+    FACU_IA,
+    DOWNLOAD,
+    SECURITY;
+
+    fun label(strings: AppStrings): String = when (this) {
+        CHATS -> strings.tabChats
+        REELS -> strings.tabReels
+        CALLS -> strings.tabCalls
+        FACU_IA -> strings.tabFacuIa
+        DOWNLOAD -> strings.tabDownload
+        SECURITY -> strings.tabSecurity
+    }
 }
 
 class MainActivity : ComponentActivity() {
@@ -166,8 +193,13 @@ private fun AppNavigation(
     val localAccount by remember { LocalAccountManager.activeSessionFlow(context) }
         .collectAsStateWithLifecycle()
     val guestSession by GuestSessionController.activeSession.collectAsStateWithLifecycle()
+    val appLanguage by remember { AppLanguageManager.languageFlow(context) }
+        .collectAsStateWithLifecycle()
+    val hasSelectedLanguage by remember { AppLanguageManager.hasSelectedLanguageFlow(context) }
+        .collectAsStateWithLifecycle()
+    val strings = remember(appLanguage) { AppStrings.forLanguage(appLanguage) }
 
-    // If a saved Name+Password user signs in, immediately wipe any temporary guest session
+    // If a saved user signs in, immediately wipe any temporary guest session
     LaunchedEffect(localAccount?.uid) {
         if (localAccount != null && GuestSessionController.activeSession.value != null) {
             GuestSessionController.endAndWipeGuestSession(context)
@@ -197,61 +229,84 @@ private fun AppNavigation(
     }
 
     val account = localAccount
-    when {
-        account != null -> {
-            key(account.uid) {
-                val repo = remember(account.uid) {
-                    PersistentLocalRepository(context, account.uid)
+    Box(modifier = Modifier.fillMaxSize()) {
+        when {
+            account != null -> {
+                key(account.uid) {
+                    val repo = remember(account.uid) {
+                        PersistentLocalRepository(context, account.uid)
+                    }
+                    val crypto = remember(account.uid) { CryptoManager(context) }
+                    AuthenticatedMessengerShell(
+                        uid = account.uid,
+                        displayName = account.displayName,
+                        email = account.phoneNumber,
+                        photoUrl = null,
+                        repository = repo,
+                        cryptoManager = crypto,
+                        isGuestMode = false,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = onToggleTheme,
+                        phoneNumber = account.phoneNumber,
+                        accountKind = account.accountKind,
+                        campusId = account.campusId,
+                        strings = strings,
+                        onSelectLanguage = { AppLanguageManager.selectLanguage(context, it) },
+                        pendingInviteUid = pendingInviteUid,
+                        pendingInviteName = pendingInviteName,
+                        notificationChatId = notificationChatId,
+                        onSignOut = {
+                            LocalAccountManager.logout(context)
+                        }
+                    )
                 }
-                val crypto = remember(account.uid) { CryptoManager(context) }
-                AuthenticatedMessengerShell(
-                    uid = account.uid,
-                    displayName = account.displayName,
-                    email = "Cuenta guardada en dispositivo",
-                    photoUrl = null,
-                    repository = repo,
-                    cryptoManager = crypto,
-                    isGuestMode = false,
-                    isDarkTheme = isDarkTheme,
-                    onToggleTheme = onToggleTheme,
-                    pendingInviteUid = pendingInviteUid,
-                    pendingInviteName = pendingInviteName,
-                    notificationChatId = notificationChatId,
-                    onSignOut = {
-                        LocalAccountManager.logout(context)
-                    }
+            }
+
+            guestSession != null -> {
+                val session = guestSession!!
+                key(session.uid) {
+                    AuthenticatedMessengerShell(
+                        uid = session.uid,
+                        displayName = session.displayName,
+                        email = session.phoneNumber,
+                        photoUrl = null,
+                        repository = session.repository,
+                        cryptoManager = session.cryptoManager,
+                        isGuestMode = true,
+                        isDarkTheme = isDarkTheme,
+                        onToggleTheme = onToggleTheme,
+                        phoneNumber = session.phoneNumber,
+                        accountKind = LocalAccountManager.ACCOUNT_KIND_STANDARD,
+                        campusId = null,
+                        strings = strings,
+                        onSelectLanguage = { AppLanguageManager.selectLanguage(context, it) },
+                        pendingInviteUid = pendingInviteUid,
+                        pendingInviteName = pendingInviteName,
+                        notificationChatId = notificationChatId,
+                        onSignOut = {
+                            GuestSessionController.endAndWipeGuestSession(context)
+                        }
+                    )
+                }
+            }
+
+            else -> {
+                AuthScreen(
+                    onAuthSuccess = {},
+                    onEnterGuestMode = {
+                        GuestSessionController.startGuestSession(context)
+                    },
+                    strings = strings,
+                    onSelectLanguage = { AppLanguageManager.selectLanguage(context, it) }
                 )
             }
         }
 
-        guestSession != null -> {
-            val session = guestSession!!
-            key(session.uid) {
-                AuthenticatedMessengerShell(
-                    uid = session.uid,
-                    displayName = session.displayName,
-                    email = null,
-                    photoUrl = null,
-                    repository = session.repository,
-                    cryptoManager = session.cryptoManager,
-                    isGuestMode = true,
-                    isDarkTheme = isDarkTheme,
-                    onToggleTheme = onToggleTheme,
-                    pendingInviteUid = pendingInviteUid,
-                    pendingInviteName = pendingInviteName,
-                    notificationChatId = notificationChatId,
-                    onSignOut = {
-                        GuestSessionController.endAndWipeGuestSession(context)
-                    }
-                )
-            }
-        }
-
-        else -> {
-            AuthScreen(
-                onAuthSuccess = {},
-                onEnterGuestMode = {
-                    GuestSessionController.startGuestSession(context)
+        if (!hasSelectedLanguage) {
+            FirstLaunchLanguageDialog(
+                strings = strings,
+                onSelectLanguage = { selected ->
+                    AppLanguageManager.selectLanguage(context, selected)
                 }
             )
         }
@@ -269,16 +324,22 @@ private fun AuthenticatedMessengerShell(
     isGuestMode: Boolean,
     isDarkTheme: Boolean,
     onToggleTheme: (Boolean) -> Unit,
+    phoneNumber: String,
+    accountKind: String,
+    campusId: String?,
+    strings: AppStrings,
+    onSelectLanguage: (AppLanguage) -> Unit,
     pendingInviteUid: String?,
     pendingInviteName: String?,
     notificationChatId: String?,
     onSignOut: () -> Unit
 ) {
     val context = LocalContext.current
+    val currentLanguageState = androidx.compose.runtime.rememberUpdatedState(strings.language)
 
     val messengerViewModel: MessengerViewModel = viewModel(
         key = "messenger_$uid",
-        factory = remember(uid, repository, cryptoManager) {
+        factory = remember(uid, repository, cryptoManager, accountKind, campusId, phoneNumber) {
             MessengerViewModel.provideFactory(
                 repository = repository,
                 cryptoManager = cryptoManager,
@@ -286,7 +347,11 @@ private fun AuthenticatedMessengerShell(
                 currentUserId = uid,
                 currentUserName = displayName,
                 currentUserEmail = email,
-                currentUserPhotoUrl = photoUrl
+                currentUserPhotoUrl = photoUrl,
+                accountKind = accountKind,
+                campusId = campusId,
+                currentPhoneNumber = phoneNumber,
+                languageProvider = { currentLanguageState.value }
             )
         }
     )
@@ -436,7 +501,8 @@ private fun AuthenticatedMessengerShell(
                 onDismissRewrite = messengerViewModel::dismissPhraseRewrite,
                 onRecordingStateChanged = messengerViewModel::setVoiceRecordingState,
                 onTranscribeAudioFile = messengerViewModel::transcribeAudioToComposer,
-                onStartCall = { type -> messengerViewModel.startVideoCall(selectedChat, type) }
+                onStartCall = { type -> messengerViewModel.startVideoCall(selectedChat, type) },
+                strings = strings
             )
         } else {
             Scaffold(
@@ -447,6 +513,7 @@ private fun AuthenticatedMessengerShell(
                         NavigationBar {
                             MainTab.entries.forEach { tab ->
                                 val selected = currentTab == tab
+                                val tabLabel = tab.label(strings)
                                 NavigationBarItem(
                                     selected = selected,
                                     onClick = {
@@ -458,8 +525,8 @@ private fun AuthenticatedMessengerShell(
                                             showAdsSettings = false
                                         }
                                     },
-                                    icon = { TabIcon(tab = tab, selected = selected) },
-                                    label = { Text(tab.label, maxLines = 1, softWrap = false) },
+                                    icon = { TabIcon(tab = tab, selected = selected, label = tabLabel) },
+                                    label = { Text(tabLabel, maxLines = 1, softWrap = false) },
                                     modifier = Modifier.testTag("nav_tab_${tab.name.lowercase()}")
                                 )
                             }
@@ -474,7 +541,13 @@ private fun AuthenticatedMessengerShell(
                 ) {
                     if (isGuestMode) {
                         GuestModeBanner(
+                            strings = strings,
                             onWipeAndExit = onSignOut
+                        )
+                    } else if (accountKind == LocalAccountManager.ACCOUNT_KIND_SANTA_ELENA_STUDY) {
+                        SantaElenaStudyBanner(
+                            campus = SantaElenaCampus.fromWireId(campusId),
+                            strings = strings
                         )
                     }
 
@@ -483,14 +556,18 @@ private fun AuthenticatedMessengerShell(
                             .weight(1f)
                             .fillMaxWidth()
                             .then(
-                                if (isGuestMode) Modifier.consumeWindowInsets(WindowInsets.statusBars)
-                                else Modifier
+                                if (isGuestMode || accountKind == LocalAccountManager.ACCOUNT_KIND_SANTA_ELENA_STUDY) {
+                                    Modifier.consumeWindowInsets(WindowInsets.statusBars)
+                                } else {
+                                    Modifier
+                                }
                             )
                     ) {
                         if (isWideScreen) {
                             NavigationRail {
                                 MainTab.entries.forEach { tab ->
                                     val selected = currentTab == tab
+                                    val tabLabel = tab.label(strings)
                                     NavigationRailItem(
                                         selected = selected,
                                         onClick = {
@@ -502,8 +579,8 @@ private fun AuthenticatedMessengerShell(
                                                 showAdsSettings = false
                                             }
                                         },
-                                        icon = { TabIcon(tab = tab, selected = selected) },
-                                        label = { Text(tab.label) },
+                                        icon = { TabIcon(tab = tab, selected = selected, label = tabLabel) },
+                                        label = { Text(tabLabel) },
                                         modifier = Modifier.testTag("rail_tab_${tab.name.lowercase()}")
                                     )
                                 }
@@ -529,6 +606,10 @@ private fun AuthenticatedMessengerShell(
                                                     messengerViewModel.startVideoCall(item, "video")
                                                 },
                                                 onOpenAiAssistant = { currentTab = MainTab.FACU_IA },
+                                                currentPhoneNumber = phoneNumber,
+                                                accountKind = accountKind,
+                                                campusId = campusId,
+                                                strings = strings,
                                                 modifier = Modifier.weight(0.42f)
                                             )
                                             Box(modifier = Modifier.weight(0.58f)) {
@@ -554,7 +635,8 @@ private fun AuthenticatedMessengerShell(
                                                         onDismissRewrite = messengerViewModel::dismissPhraseRewrite,
                                                         onRecordingStateChanged = messengerViewModel::setVoiceRecordingState,
                                                         onTranscribeAudioFile = messengerViewModel::transcribeAudioToComposer,
-                                                        onStartCall = { type -> messengerViewModel.startVideoCall(active, type) }
+                                                        onStartCall = { type -> messengerViewModel.startVideoCall(active, type) },
+                                                        strings = strings
                                                     )
                                                 }
                                             }
@@ -573,7 +655,11 @@ private fun AuthenticatedMessengerShell(
                                             onStartVideoCall = { item ->
                                                 messengerViewModel.startVideoCall(item, "video")
                                             },
-                                            onOpenAiAssistant = { currentTab = MainTab.FACU_IA }
+                                            onOpenAiAssistant = { currentTab = MainTab.FACU_IA },
+                                            currentPhoneNumber = phoneNumber,
+                                            accountKind = accountKind,
+                                            campusId = campusId,
+                                            strings = strings
                                         )
                                     }
                                 }
@@ -602,7 +688,8 @@ private fun AuthenticatedMessengerShell(
                                     chats = chatsList,
                                     onStartQuickCall = { item, type ->
                                         messengerViewModel.startVideoCall(item, type)
-                                    }
+                                    },
+                                    strings = strings
                                 )
 
                                 MainTab.FACU_IA -> {
@@ -639,7 +726,9 @@ private fun AuthenticatedMessengerShell(
                                             displayName = displayName,
                                             publicKeyFingerprint = cryptoManager.keyFingerprint,
                                             publicKeyBase64 = cryptoManager.publicKeyBase64,
-                                            onOpenBuildsPortal = { showHiddenBuildsPortal = true }
+                                            onOpenBuildsPortal = { showHiddenBuildsPortal = true },
+                                            phoneNumber = phoneNumber,
+                                            strings = strings
                                         )
                                     }
                                 }
@@ -668,7 +757,16 @@ private fun AuthenticatedMessengerShell(
                                             onToggleTheme = onToggleTheme,
                                             onSignOut = onSignOut,
                                             isGuestMode = isGuestMode,
-                                            onOpenAdsSettings = { showAdsSettings = true }
+                                            onOpenAdsSettings = { showAdsSettings = true },
+                                            phoneNumber = phoneNumber,
+                                            accountKind = accountKind,
+                                            campusId = campusId,
+                                            strings = strings,
+                                            onSelectLanguage = onSelectLanguage,
+                                            onSwitchStudyCampus = { newCampus ->
+                                                LocalAccountManager.updateStudyCampus(context, newCampus)
+                                                messengerViewModel.seedTeachersForCampus(newCampus)
+                                            }
                                         )
                                     }
                                 }
@@ -682,7 +780,119 @@ private fun AuthenticatedMessengerShell(
 }
 
 @Composable
+private fun FirstLaunchLanguageDialog(
+    strings: AppStrings,
+    onSelectLanguage: (AppLanguage) -> Unit
+) {
+    AlertDialog(
+        onDismissRequest = {},
+        modifier = Modifier.testTag("first_launch_language_dialog"),
+        icon = {
+            Image(
+                painter = painterResource(id = R.drawable.ic_brand_logo),
+                contentDescription = "Facuedu.uy Mennseger",
+                contentScale = ContentScale.Crop,
+                modifier = Modifier
+                    .size(56.dp)
+                    .clip(RoundedCornerShape(16.dp))
+            )
+        },
+        title = {
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    text = "${strings.firstLaunchTitle} / Choose your language",
+                    style = MaterialTheme.typography.titleLarge,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.Center
+                )
+            }
+        },
+        text = {
+            Column(
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                horizontalAlignment = Alignment.CenterHorizontally
+            ) {
+                Text(
+                    text = strings.firstLaunchSubtitle,
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    textAlign = TextAlign.Center
+                )
+                Button(
+                    onClick = { onSelectLanguage(AppLanguage.ES) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("lang_es_button")
+                ) {
+                    Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("Español (Uruguay)", fontWeight = FontWeight.Bold)
+                }
+                OutlinedButton(
+                    onClick = { onSelectLanguage(AppLanguage.EN) },
+                    shape = RoundedCornerShape(14.dp),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .height(48.dp)
+                        .testTag("lang_en_button")
+                ) {
+                    Icon(Icons.Filled.Language, contentDescription = null, modifier = Modifier.size(18.dp))
+                    Spacer(modifier = Modifier.width(8.dp))
+                    Text("English", fontWeight = FontWeight.Bold)
+                }
+            }
+        },
+        confirmButton = {}
+    )
+}
+
+@Composable
+private fun SantaElenaStudyBanner(
+    campus: SantaElenaCampus?,
+    strings: AppStrings
+) {
+    Surface(
+        color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
+        modifier = Modifier
+            .fillMaxWidth()
+            .statusBarsPadding()
+            .testTag("santa_elena_study_banner")
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 12.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Icon(
+                imageVector = Icons.Filled.School,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(18.dp)
+            )
+            Text(
+                text = buildString {
+                    append(strings.studyBannerPrefix)
+                    if (campus != null) {
+                        append(" · ")
+                        append(campus.label(strings.language))
+                    }
+                },
+                style = MaterialTheme.typography.labelMedium,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
 private fun GuestModeBanner(
+    strings: AppStrings,
     onWipeAndExit: () -> Unit
 ) {
     Surface(
@@ -710,7 +920,7 @@ private fun GuestModeBanner(
                 )
                 Spacer(modifier = Modifier.width(6.dp))
                 Text(
-                    text = "Modo Invitado · Se borra al cerrar",
+                    text = strings.guestBannerText,
                     style = MaterialTheme.typography.labelMedium,
                     color = MaterialTheme.colorScheme.onTertiaryContainer,
                     maxLines = 1,
@@ -722,7 +932,7 @@ private fun GuestModeBanner(
                 modifier = Modifier.testTag("guest_wipe_exit_button")
             ) {
                 Text(
-                    text = "Borrar",
+                    text = strings.guestWipeAction,
                     color = MaterialTheme.colorScheme.error,
                     style = MaterialTheme.typography.labelMedium
                 )
@@ -732,7 +942,7 @@ private fun GuestModeBanner(
 }
 
 @Composable
-private fun TabIcon(tab: MainTab, selected: Boolean) {
+private fun TabIcon(tab: MainTab, selected: Boolean, label: String) {
     val icon = when (tab) {
         MainTab.CHATS -> if (selected) Icons.AutoMirrored.Filled.Chat else Icons.AutoMirrored.Outlined.Chat
         MainTab.REELS -> if (selected) Icons.Filled.Movie else Icons.Outlined.Movie
@@ -741,5 +951,5 @@ private fun TabIcon(tab: MainTab, selected: Boolean) {
         MainTab.DOWNLOAD -> if (selected) Icons.Filled.Download else Icons.Outlined.Download
         MainTab.SECURITY -> if (selected) Icons.Filled.Security else Icons.Outlined.Security
     }
-    Icon(imageVector = icon, contentDescription = tab.label)
+    Icon(imageVector = icon, contentDescription = label)
 }

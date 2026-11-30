@@ -21,9 +21,9 @@ enum class InstallerPlatformFilter(
 ) {
     ALL(
         id = "all",
-        label = "Todos (.exe, .dmg, .pkg, .AppImage, .deb, .apk, .ipa)",
-        badgeText = ".EXE / .DMG / .PKG / .AppImage / .DEB / .APK / .IPA",
-        extensions = setOf("exe", "dmg", "pkg", "appimage", "deb", "apk", "ipa")
+        label = "Todos (.exe, .dmg, .pkg, .AppImage, .deb, .apk, .ipa, .html)",
+        badgeText = ".EXE / .DMG / .PKG / .AppImage / .DEB / .APK / .IPA / .HTML",
+        extensions = setOf("exe", "dmg", "pkg", "appimage", "deb", "apk", "ipa", "html", "htm")
     ),
     WINDOWS(
         id = "windows",
@@ -54,6 +54,12 @@ enum class InstallerPlatformFilter(
         label = "iOS (.ipa)",
         badgeText = ".IPA",
         extensions = setOf("ipa")
+    ),
+    HTML(
+        id = "html",
+        label = "Web / HTML (.html)",
+        badgeText = ".HTML",
+        extensions = setOf("html", "htm")
     )
 }
 
@@ -75,7 +81,7 @@ data class ZipScanResult(
 
 object ZipInstallerExtractor {
 
-    private val SUPPORTED_EXTENSIONS = setOf("exe", "dmg", "pkg", "appimage", "deb", "apk", "ipa")
+    private val SUPPORTED_EXTENSIONS = setOf("exe", "dmg", "pkg", "appimage", "deb", "apk", "ipa", "html", "htm")
 
     fun inspectZipStream(
         archiveName: String,
@@ -251,6 +257,7 @@ object ZipInstallerExtractor {
         "appimage", "deb" -> "Linux / Ubuntu"
         "apk" -> "Android"
         "ipa" -> "iOS"
+        "html", "htm" -> "Web / HTML"
         else -> "Instalador"
     }
 
@@ -259,6 +266,7 @@ object ZipInstallerExtractor {
         "deb" -> "application/vnd.debian.binary-package"
         "exe" -> "application/vnd.microsoft.portable-executable"
         "dmg" -> "application/x-apple-diskimage"
+        "html", "htm" -> "text/html"
         else -> "application/octet-stream"
     }
 
