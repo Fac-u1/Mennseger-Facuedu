@@ -11,7 +11,6 @@ const outFile = path.join(outDir, 'Facuedu.uy-Mennseger-Workflow.html');
 
 const repoSlug = process.env.GITHUB_REPOSITORY || 'Fac-u1/Mennseger-Facuedu';
 const runNumber = process.env.GITHUB_RUN_NUMBER || 'local';
-const runId = process.env.GITHUB_RUN_ID || '';
 const shortSha = (process.env.GITHUB_SHA || 'dev').slice(0, 7);
 
 function loadLogoDataUri() {
@@ -30,16 +29,14 @@ function loadLogoDataUri() {
 }
 
 const logoDataUri = loadLogoDataUri();
-const workflowUrl = runId
-  ? `https://github.com/${repoSlug}/actions/runs/${runId}`
-  : `https://github.com/${repoSlug}/actions/workflows/build.yml`;
+const workflowUrl = `https://github.com/${repoSlug}/actions/workflows/build.yml`;
 
 const html = `<!doctype html>
 <html lang="es">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Facuedu.uy Mennseger · Web &amp; Workflow Downloads</title>
+  <title>Facuedu.uy Mennseger · App Web &amp; Colegio Santa Elena</title>
   <style>
     :root {
       color-scheme: dark;
@@ -76,13 +73,13 @@ const html = `<!doctype html>
     }
     .row { display: flex; align-items: center; gap: 12px; flex-wrap: wrap; }
     .between { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
-    .logo { width: 58px; height: 58px; border-radius: 16px; object-fit: cover; }
+    .logo { width: 52px; height: 52px; border-radius: 14px; object-fit: cover; }
     .muted { color: var(--muted); font-size: 0.86rem; line-height: 1.45; }
     .pill {
       display: inline-flex; align-items: center; padding: 4px 10px; border-radius: 999px;
       background: rgba(0,223,182,0.15); color: var(--primary); font-size: 0.75rem; font-weight: 700;
     }
-    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(210px, 1fr)); gap: 12px; }
+    .grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(220px, 1fr)); gap: 12px; }
     .tile {
       background: var(--surface-2); border: 1px solid var(--border); border-radius: 16px;
       padding: 14px; display: flex; flex-direction: column; gap: 8px;
@@ -102,16 +99,16 @@ const html = `<!doctype html>
     .chip.active { background: var(--primary); color: var(--primary-text); border-color: var(--primary); }
     input, select {
       width: 100%; background: var(--surface-2); border: 1px solid var(--border);
-      border-radius: 12px; color: var(--text); padding: 10px 12px; font-size: 0.9rem;
+      border-radius: 12px; color: var(--text); padding: 12px; font-size: 0.95rem;
     }
-    .chat-box { display: grid; grid-template-columns: 280px 1fr; gap: 14px; min-height: 360px; }
+    .chat-box { display: grid; grid-template-columns: 290px 1fr; gap: 14px; min-height: 380px; }
     @media (max-width: 760px) { .chat-box { grid-template-columns: 1fr; } }
-    .sidebar { background: var(--surface-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; }
+    .sidebar { background: var(--surface-2); border-radius: 16px; padding: 12px; display: flex; flex-direction: column; gap: 8px; max-height: 420px; overflow-y: auto; }
     .thread { background: var(--surface-2); border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px; }
-    .messages { flex: 1; min-height: 220px; max-height: 340px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; }
-    .msg { max-width: 78%; padding: 10px 12px; border-radius: 14px; font-size: 0.88rem; }
-    .msg.mine { align-self: flex-end; background: rgba(0,223,182,0.18); border: 1px solid rgba(0,223,182,0.35); }
-    .msg.incoming { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); }
+    .messages { flex: 1; min-height: 240px; max-height: 360px; overflow-y: auto; display: flex; flex-direction: column; gap: 8px; padding-right: 4px; }
+    .msg { max-width: 78%; padding: 10px 14px; border-radius: 14px; font-size: 0.9rem; line-height: 1.4; }
+    .msg.mine { align-self: flex-end; background: rgba(0,223,182,0.22); border: 1px solid rgba(0,223,182,0.4); color: var(--text); }
+    .msg.incoming { align-self: flex-start; background: var(--surface); border: 1px solid var(--border); color: var(--text); }
     .mono { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; font-size: 0.78rem; }
   </style>
 </head>
@@ -123,29 +120,30 @@ const html = `<!doctype html>
           ${logoDataUri ? `<img src="${logoDataUri}" alt="Facuedu.uy Mennseger" class="logo" />` : ''}
           <div>
             <h1>Facuedu.uy Mennseger</h1>
-            <p class="muted" id="heroSub">Build HTML descargable desde GitHub Workflows · Colegios &amp; E2EE</p>
+            <p class="muted" id="heroSub">Aplicación Web Oficial · Versión Estudio Colegio Santa Elena &amp; E2EE</p>
           </div>
         </div>
         <div class="row">
           <button class="chip active" id="langEsBtn" type="button">Español</button>
           <button class="chip" id="langEnBtn" type="button">English</button>
-          <a class="btn btn-ghost" href="${workflowUrl}" target="_blank" rel="noopener noreferrer" id="workflowLinkBtn">GitHub Workflow (#${runNumber} · ${shortSha})</a>
+          <button class="btn btn-ghost" id="toggleDownloadsBtn" type="button">📥 Descargas / Instaladores</button>
         </div>
       </div>
     </header>
 
-    <section class="card">
+    <!-- Collapsible Downloads & Workflow Section -->
+    <section class="card hidden" id="downloadsCard">
       <div class="between">
         <div>
-          <h2 id="downloadsTitle">Descargas directas de este Workflow (${repoSlug})</h2>
-          <p class="muted" id="downloadsDesc">Instaladores compilados automáticamente por GitHub Actions para Android, iOS, Windows, macOS, Linux y este HTML.</p>
+          <h2 id="downloadsTitle">Versiones de Escritorio y Móvil (${repoSlug})</h2>
+          <p class="muted" id="downloadsDesc">Descargá instaladores directos o ejecutables desde GitHub Actions y Releases para todas las plataformas.</p>
         </div>
         <span class="pill">09X XXX XXX · E2EE</span>
       </div>
       <div class="grid">
         <div class="tile">
           <strong>Android (.apk)</strong>
-          <span class="muted">Android 7.0+ (API 24–36)</span>
+          <span class="muted">App móvil nativa</span>
           <a class="btn btn-primary" href="https://github.com/${repoSlug}/releases/latest/download/Facuedu.uy-Mennseger-Android.apk" target="_blank" rel="noopener noreferrer">Descargar .APK</a>
         </div>
         <div class="tile">
@@ -155,32 +153,31 @@ const html = `<!doctype html>
         </div>
         <div class="tile">
           <strong>macOS (.dmg / .pkg)</strong>
-          <span class="muted">Universal Intel + Apple Silicon</span>
+          <span class="muted">Apple Silicon + Intel</span>
           <a class="btn btn-primary" href="https://github.com/${repoSlug}/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-universal.dmg" target="_blank" rel="noopener noreferrer">Descargar .DMG</a>
-          <a class="btn btn-secondary" href="https://github.com/${repoSlug}/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-universal.pkg" target="_blank" rel="noopener noreferrer">Descargar .PKG</a>
         </div>
         <div class="tile">
-          <strong>Linux &amp; Ubuntu</strong>
-          <span class="muted">.AppImage y .deb amd64</span>
-          <a class="btn btn-primary" href="https://github.com/${repoSlug}/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-x86_64.AppImage" target="_blank" rel="noopener noreferrer">Descargar .AppImage</a>
-          <a class="btn btn-secondary" href="https://github.com/${repoSlug}/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-amd64.deb" target="_blank" rel="noopener noreferrer">Descargar .DEB</a>
+          <strong>Linux &amp; Ubuntu (.deb)</strong>
+          <span class="muted">Debian / Ubuntu amd64</span>
+          <a class="btn btn-primary" href="https://github.com/${repoSlug}/releases/latest/download/Facuedu.uy-Mennseger-1.0.0-amd64.deb" target="_blank" rel="noopener noreferrer">Descargar .DEB</a>
         </div>
         <div class="tile">
           <strong>iOS (.ipa)</strong>
-          <span class="muted">Compilado Xcode macOS</span>
+          <span class="muted">iPhone / iPad</span>
           <a class="btn btn-primary" href="https://github.com/${repoSlug}/releases/latest/download/Facuedu.uy-Mennseger-iOS.ipa" target="_blank" rel="noopener noreferrer">Descargar .IPA</a>
-        </div>
-        <div class="tile">
-          <strong>Web Portal (.html)</strong>
-          <span class="muted">Archivo único portable offline</span>
-          <a class="btn btn-secondary" href="https://github.com/${repoSlug}/releases/latest/download/Facuedu.uy-Mennseger-Workflow.html" target="_blank" rel="noopener noreferrer">Descargar .HTML</a>
         </div>
       </div>
     </section>
 
+    <!-- Santa Elena Study Edition (Primary Web App View) -->
     <section class="card" id="studyAuthCard">
-      <h2 id="studyTitle">Versión Estudio · Colegio Santa Elena</h2>
-      <p class="muted" id="studyDesc">Iniciá sesión solo con tu nombre (sin contraseña, guardado en este dispositivo) y elegí tu sede para hablar con tus maestras.</p>
+      <div class="between">
+        <div>
+          <h2 id="studyTitle">Versión Estudio · Colegio Santa Elena</h2>
+          <p class="muted" id="studyDesc">Iniciá sesión solo con tu nombre (sin contraseña, guardado en este dispositivo) y elegí tu sede para hablar con tus maestras en tiempo real.</p>
+        </div>
+        <span class="pill">098 222 456</span>
+      </div>
       <div class="grid">
         <button type="button" class="tile" id="campusMvdBtn" style="text-align:left;cursor:pointer;border-color:var(--primary)">
           <strong>Sede Montevideo (Malvín)</strong>
@@ -192,19 +189,20 @@ const html = `<!doctype html>
         </button>
       </div>
       <div class="row">
-        <input type="text" id="studentNameInput" placeholder="Tu nombre y apellido" style="flex:1;min-width:200px" />
+        <input type="text" id="studentNameInput" placeholder="Tu nombre y apellido (ej: Lucía Pérez)" style="flex:1;min-width:240px" />
         <button class="btn btn-primary" id="enterStudyBtn" type="button">Entrar al estudio</button>
       </div>
-      <p id="studyStatus" class="muted"></p>
+      <p id="studyStatus" class="muted" style="color:var(--danger)"></p>
     </section>
 
+    <!-- Web Messenger Chat View (Active Study Session) -->
     <section class="card hidden" id="webMessengerCard">
       <div class="between">
         <div>
-          <strong id="sessionHeadline">-</strong>
-          <div class="mono muted" id="sessionPhoneLine">-</div>
+          <strong id="sessionHeadline" style="font-size:1.05rem">-</strong>
+          <div class="mono muted" id="sessionPhoneLine" style="margin-top:2px">-</div>
         </div>
-        <button class="btn btn-ghost" id="signOutWebBtn" type="button">Cambiar cuenta / sede</button>
+        <button class="btn btn-ghost" id="signOutWebBtn" type="button">Cambiar nombre / sede</button>
       </div>
       <div class="chat-box">
         <div class="sidebar" id="teacherList"></div>
@@ -215,7 +213,7 @@ const html = `<!doctype html>
           </div>
           <div class="messages" id="webMessages"></div>
           <div class="row">
-            <input type="text" id="webMsgInput" placeholder="Escribí tu mensaje o consulta..." style="flex:1" />
+            <input type="text" id="webMsgInput" placeholder="Escribí tu consulta o tarea para la maestra..." style="flex:1" />
             <button class="btn btn-primary" id="webSendBtn" type="button">Enviar</button>
           </div>
         </div>
@@ -260,20 +258,14 @@ const html = `<!doctype html>
       document.getElementById('langEsBtn').classList.toggle('active', lang === 'es');
       document.getElementById('langEnBtn').classList.toggle('active', lang === 'en');
       document.getElementById('heroSub').textContent = lang === 'en'
-        ? 'Downloadable HTML build from GitHub Workflows · Study & E2EE'
-        : 'Build HTML descargable desde GitHub Workflows · Colegios & E2EE';
-      document.getElementById('downloadsTitle').textContent = lang === 'en'
-        ? 'Direct Downloads from this Workflow (${repoSlug})'
-        : 'Descargas directas de este Workflow (${repoSlug})';
-      document.getElementById('downloadsDesc').textContent = lang === 'en'
-        ? 'Installers automatically built by GitHub Actions for Android, iOS, Windows, macOS, Linux, and this portable HTML.'
-        : 'Instaladores compilados automáticamente por GitHub Actions para Android, iOS, Windows, macOS, Linux y este HTML.';
+        ? 'Official Web App · Santa Elena Study Edition & E2EE Chat'
+        : 'Aplicación Web Oficial · Versión Estudio Colegio Santa Elena & E2EE';
       document.getElementById('studyTitle').textContent = lang === 'en'
         ? 'Study Edition · Santa Elena School'
         : 'Versión Estudio · Colegio Santa Elena';
       document.getElementById('studyDesc').textContent = lang === 'en'
-        ? 'Sign in with just your name (no password, saved on device) and pick your campus to chat with your teachers.'
-        : 'Iniciá sesión solo con tu nombre (sin contraseña, guardado en este dispositivo) y elegí tu sede para hablar con tus maestras.';
+        ? 'Sign in with just your name (no password, saved on this device) and pick your campus to chat with your teachers in real time.'
+        : 'Iniciá sesión solo con tu nombre (sin contraseña, guardado en este dispositivo) y elegí tu sede para hablar con tus maestras en tiempo real.';
       document.getElementById('enterStudyBtn').textContent = lang === 'en' ? 'Enter Study Mode' : 'Entrar al estudio';
       document.getElementById('webSendBtn').textContent = lang === 'en' ? 'Send' : 'Enviar';
       renderWorkspace();
@@ -292,8 +284,8 @@ const html = `<!doctype html>
           threads[t.uid] = [{
             from: 'teacher',
             text: lang === 'en'
-              ? 'Hi ' + session.name + '! I am ' + t.name + ' (' + t.subjectEn + '). Message me any homework question!'
-              : '¡Hola ' + session.name + '! Soy ' + t.name + ' (' + t.subjectEs + '). Escribime cuando tengas dudas o tareas.'
+              ? 'Hi ' + session.name + '! I am ' + t.name + ' (' + t.subjectEn + '). Message me any homework or class question!'
+              : '¡Hola ' + session.name + '! Soy ' + t.name + ' (' + t.subjectEs + '). Escribime cuando tengas dudas con tareas o temas de clase.'
           }];
         }
       });
@@ -314,9 +306,9 @@ const html = `<!doctype html>
       authCard.classList.add('hidden');
       ws.classList.remove('hidden');
       ensureSeeded();
-      const campusLabel = session.campus === 'lagomar' ? 'Sede Lagomar' : 'Sede Montevideo (Malvín)';
+      const campusLabel = session.campus === 'lagomar' ? 'Sede Lagomar (Ciudad de la Costa)' : 'Sede Montevideo (Malvín)';
       document.getElementById('sessionHeadline').textContent = session.name + ' · Colegio Santa Elena (' + campusLabel + ')';
-      document.getElementById('sessionPhoneLine').textContent = (lang === 'en' ? 'Your number: ' : 'Tu número: ') + session.phone;
+      document.getElementById('sessionPhoneLine').textContent = (lang === 'en' ? 'Your secure number: ' : 'Tu número seguro: ') + session.phone;
 
       const listEl = document.getElementById('teacherList');
       listEl.innerHTML = '';
@@ -351,12 +343,18 @@ const html = `<!doctype html>
     document.getElementById('campusMvdBtn').onclick = () => { selectedCampus = 'montevideo_malvin'; updateCampusButtons(); };
     document.getElementById('campusLagBtn').onclick = () => { selectedCampus = 'lagomar'; updateCampusButtons(); };
 
+    document.getElementById('toggleDownloadsBtn').onclick = () => {
+      const card = document.getElementById('downloadsCard');
+      card.classList.toggle('hidden');
+    };
+
     document.getElementById('enterStudyBtn').onclick = () => {
       const name = document.getElementById('studentNameInput').value.trim();
       if (name.length < 2) {
         document.getElementById('studyStatus').textContent = lang === 'en' ? 'Enter your name (at least 2 chars).' : 'Ingresá tu nombre (mínimo 2 letras).';
         return;
       }
+      document.getElementById('studyStatus').textContent = '';
       const randMid = String(100 + Math.floor(Math.random() * 900));
       const randTail = String(100 + Math.floor(Math.random() * 900));
       session = { name, campus: selectedCampus, phone: '098 ' + randMid + ' ' + randTail };
@@ -368,8 +366,8 @@ const html = `<!doctype html>
     };
 
     document.getElementById('signOutWebBtn').onclick = () => {
-      session = null;
       localStorage.removeItem('facuedu_html_study_session');
+      session = null;
       renderWorkspace();
     };
 

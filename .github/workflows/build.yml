@@ -99,7 +99,7 @@ jobs:
 
           BUILD_TOOLS_DIR=$(ls -d "${ANDROID_SDK_ROOT:-$ANDROID_HOME}"/build-tools/* 2>/dev/null | sort -V | tail -n 1)
           if [ -n "$BUILD_TOOLS_DIR" ] && [ -x "$BUILD_TOOLS_DIR/zipalign" ] && [ -x "$BUILD_TOOLS_DIR/apksigner" ]; then
-            "$BUILD_TOOLS_DIR/zipalign" -f -p -P 16 4 "$RAW_APK" "$ALIGNED_APK"
+            "$BUILD_TOOLS_DIR/zipalign" -f -P 16 4 "$RAW_APK" "$ALIGNED_APK"
             "$BUILD_TOOLS_DIR/apksigner" sign \
               --ks "$KEYSTORE_PATH" \
               --ks-key-alias upload \

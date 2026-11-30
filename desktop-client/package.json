@@ -85,12 +85,6 @@
       "maintainer": "Facuedu.uy <facundomujica2018@gmail.com>",
       "target": [
         {
-          "target": "AppImage",
-          "arch": [
-            "x64"
-          ]
-        },
-        {
           "target": "deb",
           "arch": [
             "x64"
