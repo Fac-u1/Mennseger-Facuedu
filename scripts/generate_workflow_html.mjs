@@ -179,14 +179,20 @@ const html = `<!doctype html>
         <span class="pill">098 222 456</span>
       </div>
       <div class="grid">
-        <button type="button" class="tile" id="campusMvdBtn" style="text-align:left;cursor:pointer;border-color:var(--primary)">
-          <strong>Sede Montevideo (Malvín)</strong>
-          <span class="muted">Avda. Gral. Rivera 4212 · Inicial 4327</span>
-        </button>
-        <button type="button" class="tile" id="campusLagBtn" style="text-align:left;cursor:pointer">
-          <strong>Sede Lagomar (Ciudad de la Costa)</strong>
-          <span class="muted">Rambla Costanera Km 21 y 1/2</span>
-        </button>
+        <div class="tile" id="campusMvdBtn" style="text-align:left;cursor:pointer;border-color:var(--primary)">
+          <div>
+            <strong>Sede Montevideo (Malvín)</strong>
+            <span class="muted" style="display:block;margin-top:4px">Avda. Gral. Rivera 4212 · Inicial 4327</span>
+          </div>
+          <a class="btn btn-secondary" href="https://www.google.com/maps/search/?api=1&query=Colegio+Santa+Elena+Montevideo+Malvin+Avda+Gral+Rivera+4212" target="_blank" rel="noopener noreferrer" style="margin-top:8px;font-size:0.78rem">📍 Ver en Google Maps</a>
+        </div>
+        <div class="tile" id="campusLagBtn" style="text-align:left;cursor:pointer">
+          <div>
+            <strong>Sede Lagomar (Ciudad de la Costa)</strong>
+            <span class="muted" style="display:block;margin-top:4px">Rambla Costanera Km 21 y 1/2</span>
+          </div>
+          <a class="btn btn-secondary" href="https://www.google.com/maps/search/?api=1&query=Colegio+Santa+Elena+Lagomar+Rambla+Costanera+Km+21" target="_blank" rel="noopener noreferrer" style="margin-top:8px;font-size:0.78rem">📍 Ver en Google Maps</a>
+        </div>
       </div>
       <div class="row">
         <input type="text" id="studentNameInput" placeholder="Tu nombre y apellido (ej: Lucía Pérez)" style="flex:1;min-width:240px" />

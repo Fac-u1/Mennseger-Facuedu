@@ -4,6 +4,7 @@ import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.ServiceConnection
+import android.net.Uri
 import android.os.Bundle
 import android.os.IBinder
 import androidx.activity.ComponentActivity
@@ -31,6 +32,7 @@ import androidx.compose.material.icons.automirrored.outlined.Chat
 import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.DeleteForever
 import androidx.compose.material.icons.filled.Download
+import androidx.compose.material.icons.filled.LocationOn
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Security
 import androidx.compose.material.icons.filled.Videocam
@@ -88,7 +90,10 @@ import com.example.auth.PhoneNumberFormatter
 import com.example.crypto.CryptoManager
 import com.example.data.model.BundledPromoAds
 import com.example.data.repository.MessengerDataSource
+import com.example.data.repository.MessengerRepository
 import com.example.data.repository.PersistentLocalRepository
+import com.google.firebase.auth.FirebaseAuth
+import kotlinx.coroutines.tasks.await
 import com.example.i18n.AppLanguage
 import com.example.i18n.AppLanguageManager
 import com.example.i18n.AppStrings
@@ -234,9 +239,16 @@ private fun AppNavigation(
             account != null -> {
                 key(account.uid) {
                     val repo = remember(account.uid) {
-                        PersistentLocalRepository(context, account.uid)
+                        MessengerRepository(context)
                     }
                     val crypto = remember(account.uid) { CryptoManager(context) }
+                    LaunchedEffect(account.uid) {
+                        runCatching {
+                            if (FirebaseAuth.getInstance().currentUser == null) {
+                                FirebaseAuth.getInstance().signInAnonymously().await()
+                            }
+                        }
+                    }
                     AuthenticatedMessengerShell(
                         uid = account.uid,
                         displayName = account.displayName,
@@ -853,6 +865,7 @@ private fun SantaElenaStudyBanner(
     campus: SantaElenaCampus?,
     strings: AppStrings
 ) {
+    val context = LocalContext.current
     Surface(
         color = MaterialTheme.colorScheme.primaryContainer.copy(alpha = 0.72f),
         modifier = Modifier
@@ -865,27 +878,56 @@ private fun SantaElenaStudyBanner(
                 .fillMaxWidth()
                 .padding(horizontal = 12.dp, vertical = 6.dp),
             verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+            horizontalArrangement = Arrangement.SpaceBetween
         ) {
-            Icon(
-                imageVector = Icons.Filled.School,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(18.dp)
-            )
-            Text(
-                text = buildString {
-                    append(strings.studyBannerPrefix)
-                    if (campus != null) {
-                        append(" · ")
-                        append(campus.label(strings.language))
-                    }
-                },
-                style = MaterialTheme.typography.labelMedium,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.weight(1f)
+            ) {
+                Icon(
+                    imageVector = Icons.Filled.School,
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.primary,
+                    modifier = Modifier.size(18.dp)
+                )
+                Text(
+                    text = buildString {
+                        append(strings.studyBannerPrefix)
+                        if (campus != null) {
+                            append(" · ")
+                            append(campus.label(strings.language))
+                        }
+                    },
+                    style = MaterialTheme.typography.labelMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+            }
+            if (campus != null) {
+                TextButton(
+                    onClick = {
+                        runCatching {
+                            val intent = Intent(Intent.ACTION_VIEW, Uri.parse(campus.mapsUrl))
+                            context.startActivity(intent)
+                        }
+                    },
+                    modifier = Modifier.testTag("open_campus_maps_button")
+                ) {
+                    Icon(
+                        imageVector = Icons.Filled.LocationOn,
+                        contentDescription = null,
+                        modifier = Modifier.size(16.dp),
+                        tint = MaterialTheme.colorScheme.primary
+                    )
+                    Spacer(modifier = Modifier.width(4.dp))
+                    Text(
+                        text = if (strings.language == AppLanguage.EN) "Maps" else "Mapa",
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
         }
     }
 }

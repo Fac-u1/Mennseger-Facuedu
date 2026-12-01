@@ -10,7 +10,8 @@ enum class SantaElenaCampus(
     val shortLabelEs: String,
     val shortLabelEn: String,
     val addressEs: String,
-    val addressEn: String
+    val addressEn: String,
+    val mapsUrl: String
 ) {
     MONTEVIDEO_MALVIN(
         wireId = "montevideo_malvin",
@@ -19,7 +20,8 @@ enum class SantaElenaCampus(
         shortLabelEs = "Montevideo · Malvín",
         shortLabelEn = "Montevideo · Malvín",
         addressEs = "Avda. Gral. Rivera 4212 · Inicial 4327",
-        addressEn = "Avda. Gral. Rivera 4212 · Early Years 4327"
+        addressEn = "Avda. Gral. Rivera 4212 · Early Years 4327",
+        mapsUrl = "https://www.google.com/maps/search/?api=1&query=Colegio+Santa+Elena+Montevideo+Malvin+Avda+Gral+Rivera+4212"
     ),
     LAGOMAR(
         wireId = "lagomar",
@@ -28,7 +30,8 @@ enum class SantaElenaCampus(
         shortLabelEs = "Lagomar · Ciudad de la Costa",
         shortLabelEn = "Lagomar · Ciudad de la Costa",
         addressEs = "Rambla Costanera Km 21 y 1/2",
-        addressEn = "Rambla Costanera Km 21.5"
+        addressEn = "Rambla Costanera Km 21.5",
+        mapsUrl = "https://www.google.com/maps/search/?api=1&query=Colegio+Santa+Elena+Lagomar+Rambla+Costanera+Km+21"
     );
 
     fun label(language: AppLanguage): String =
