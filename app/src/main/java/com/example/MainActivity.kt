@@ -1,5 +1,7 @@
 package com.example
 
+import com.google.firebase.FirebaseApp
+
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
@@ -90,10 +92,7 @@ import com.example.auth.PhoneNumberFormatter
 import com.example.crypto.CryptoManager
 import com.example.data.model.BundledPromoAds
 import com.example.data.repository.MessengerDataSource
-import com.example.data.repository.MessengerRepository
-import com.example.data.repository.PersistentLocalRepository
-import com.google.firebase.auth.FirebaseAuth
-import kotlinx.coroutines.tasks.await
+import com.example.data.repository.ResilientMessengerRepository
 import com.example.i18n.AppLanguage
 import com.example.i18n.AppLanguageManager
 import com.example.i18n.AppStrings
@@ -146,8 +145,11 @@ class MainActivity : ComponentActivity() {
         // Configure Firebase App Check with launch intent before rendering UI or creating ViewModels
         runCatching { configureAppCheck(this, intent) }
 
-        // Wipe any leftover temporary guest artifacts on fresh cold launch
-        if (savedInstanceState == null && GuestSessionController.activeSession.value == null) {
+        // Wipe leftover temporary guest artifacts only when no local account is active
+        if (savedInstanceState == null &&
+            GuestSessionController.activeSession.value == null &&
+            LocalAccountManager.activeSessionFlow(this).value == null
+        ) {
             runCatching { GuestSessionController.wipeDiskArtifacts(this) }
         }
 
@@ -179,7 +181,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onDestroy() {
-        if (!isChangingConfigurations) {
+        if (!isChangingConfigurations &&
+            (GuestSessionController.activeSession.value != null ||
+                LocalAccountManager.activeSessionFlow(applicationContext).value == null)
+        ) {
             runCatching { GuestSessionController.endAndWipeGuestSession(applicationContext) }
         }
         super.onDestroy()
@@ -239,16 +244,9 @@ private fun AppNavigation(
             account != null -> {
                 key(account.uid) {
                     val repo = remember(account.uid) {
-                        MessengerRepository(context)
+                        ResilientMessengerRepository(context, account.uid)
                     }
                     val crypto = remember(account.uid) { CryptoManager(context) }
-                    LaunchedEffect(account.uid) {
-                        runCatching {
-                            if (FirebaseAuth.getInstance().currentUser == null) {
-                                FirebaseAuth.getInstance().signInAnonymously().await()
-                            }
-                        }
-                    }
                     AuthenticatedMessengerShell(
                         uid = account.uid,
                         displayName = account.displayName,

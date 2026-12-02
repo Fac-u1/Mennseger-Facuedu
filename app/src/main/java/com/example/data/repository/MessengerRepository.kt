@@ -15,6 +15,7 @@ import com.example.data.model.SponsoredAd
 import com.example.data.model.UserProfile
 import com.example.data.model.VideoCallSession
 import com.google.firebase.Firebase
+import com.google.firebase.FirebaseApp
 import com.google.firebase.Timestamp
 import com.google.firebase.auth.auth
 import com.google.firebase.firestore.DocumentSnapshot
@@ -42,7 +43,7 @@ class MessengerRepository(
 
     private fun requireUserId(): String {
         return Firebase.auth.currentUser?.uid
-            ?: throw IllegalStateException("User must be signed in with Google before accessing Firestore.")
+            ?: throw IllegalStateException("User must be signed in with Firebase Auth before accessing Firestore.")
     }
 
     override suspend fun ensureUserProvisioned(
@@ -157,9 +158,28 @@ class MessengerRepository(
         peerPublicKey: String,
         lastPreviewCipher: String,
         lastPreviewIv: String
+    ): Result<String> = createChatWithId(
+        chatId = UUID.randomUUID().toString(),
+        title = title,
+        chatType = chatType,
+        memberUids = memberUids,
+        peerName = peerName,
+        peerPublicKey = peerPublicKey,
+        lastPreviewCipher = lastPreviewCipher,
+        lastPreviewIv = lastPreviewIv
+    )
+
+    suspend fun createChatWithId(
+        chatId: String,
+        title: String,
+        chatType: String,
+        memberUids: List<String>,
+        peerName: String = "",
+        peerPublicKey: String = "",
+        lastPreviewCipher: String = "",
+        lastPreviewIv: String = ""
     ): Result<String> = runCatching {
         val uid = requireUserId()
-        val chatId = UUID.randomUUID().toString()
         val normalizedMembers = (listOf(uid) + memberUids).distinct().take(10)
         val payload = buildMap<String, Any> {
             put("createdBy", uid)
@@ -213,9 +233,42 @@ class MessengerRepository(
         docPayloadIv: String,
         previewCipher: String,
         previewIv: String
+    ): Result<String> = sendMessageWithId(
+        messageId = UUID.randomUUID().toString(),
+        chatId = chatId,
+        senderName = senderName,
+        memberUids = memberUids,
+        ciphertext = ciphertext,
+        iv = iv,
+        messageType = messageType,
+        docName = docName,
+        docMime = docMime,
+        docSizeBytes = docSizeBytes,
+        docChecksum = docChecksum,
+        docPayloadCipher = docPayloadCipher,
+        docPayloadIv = docPayloadIv,
+        previewCipher = previewCipher,
+        previewIv = previewIv
+    )
+
+    suspend fun sendMessageWithId(
+        messageId: String,
+        chatId: String,
+        senderName: String,
+        memberUids: List<String>,
+        ciphertext: String,
+        iv: String,
+        messageType: String = "text",
+        docName: String = "",
+        docMime: String = "",
+        docSizeBytes: Long = 0L,
+        docChecksum: String = "",
+        docPayloadCipher: String = "",
+        docPayloadIv: String = "",
+        previewCipher: String = ciphertext.take(400),
+        previewIv: String = iv
     ): Result<String> = runCatching {
         val uid = requireUserId()
-        val messageId = UUID.randomUUID().toString()
         val normalizedMembers = (listOf(uid) + memberUids).distinct().take(10)
         val msgRef = db.collection("chats").document(chatId).collection("messages").document(messageId)
 
@@ -332,9 +385,24 @@ class MessengerRepository(
         chatId: String,
         memberUids: List<String>,
         callType: String
+    ): Result<String> = startCallWithId(
+        callId = UUID.randomUUID().toString(),
+        callerName = callerName,
+        calleeName = calleeName,
+        chatId = chatId,
+        memberUids = memberUids,
+        callType = callType
+    )
+
+    suspend fun startCallWithId(
+        callId: String,
+        callerName: String,
+        calleeName: String,
+        chatId: String,
+        memberUids: List<String>,
+        callType: String = "video"
     ): Result<String> = runCatching {
         val uid = requireUserId()
-        val callId = UUID.randomUUID().toString()
         val normalizedMembers = (listOf(uid) + memberUids).distinct().take(10)
         val payload = mapOf(
             "callerId" to uid,
@@ -447,9 +515,32 @@ class MessengerRepository(
         aiModelUsed: String,
         aiPrompt: String,
         aiAutoSpawned: Boolean
+    ): Result<String> = publishShortReelWithId(
+        reelId = UUID.randomUUID().toString(),
+        authorName = authorName,
+        title = title,
+        caption = caption,
+        sourceType = sourceType,
+        mediaUri = mediaUri,
+        previewImageBase64 = previewImageBase64,
+        aiModelUsed = aiModelUsed,
+        aiPrompt = aiPrompt,
+        aiAutoSpawned = aiAutoSpawned
+    )
+
+    suspend fun publishShortReelWithId(
+        reelId: String,
+        authorName: String,
+        title: String,
+        caption: String,
+        sourceType: String,
+        mediaUri: String = "",
+        previewImageBase64: String = "",
+        aiModelUsed: String = "",
+        aiPrompt: String = "",
+        aiAutoSpawned: Boolean = false
     ): Result<String> = runCatching {
         val uid = requireUserId()
-        val reelId = UUID.randomUUID().toString()
         val safeSource = if (sourceType == "ai_generated") "ai_generated" else "user_video"
         val payload = buildMap<String, Any> {
             put("authorId", uid)
@@ -538,11 +629,32 @@ class MessengerRepository(
         tier: AdDurationTier,
         mediaUri: String,
         previewImageBase64: String
+    ): Result<String> = createSponsoredAdWithId(
+        adId = UUID.randomUUID().toString(),
+        advertiserName = advertiserName,
+        headline = headline,
+        bodyText = bodyText,
+        ctaLabel = ctaLabel,
+        targetUrl = targetUrl,
+        tier = tier,
+        mediaUri = mediaUri,
+        previewImageBase64 = previewImageBase64
+    )
+
+    suspend fun createSponsoredAdWithId(
+        adId: String,
+        advertiserName: String,
+        headline: String,
+        bodyText: String,
+        ctaLabel: String,
+        targetUrl: String,
+        tier: AdDurationTier,
+        mediaUri: String = "",
+        previewImageBase64: String = ""
     ): Result<String> = runCatching {
         val uid = requireUserId()
         val safeMediaUri = mediaUri.trim()
         require(safeMediaUri.isNotBlank()) { "El anuncio debe incluir un video obligatorio." }
-        val adId = UUID.randomUUID().toString()
         val isFree24h = tier == AdDurationTier.HOURS_24
         val billingStatus = if (isFree24h) "free_active" else "pending_payment"
         val expiresAtMillis = if (isFree24h) {

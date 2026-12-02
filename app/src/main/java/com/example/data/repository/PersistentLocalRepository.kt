@@ -92,8 +92,27 @@ class PersistentLocalRepository(
         peerPublicKey: String,
         lastPreviewCipher: String,
         lastPreviewIv: String
+    ): Result<String> = createChatWithId(
+        chatId = UUID.randomUUID().toString(),
+        title = title,
+        chatType = chatType,
+        memberUids = memberUids,
+        peerName = peerName,
+        peerPublicKey = peerPublicKey,
+        lastPreviewCipher = lastPreviewCipher,
+        lastPreviewIv = lastPreviewIv
+    )
+
+    suspend fun createChatWithId(
+        chatId: String,
+        title: String,
+        chatType: String,
+        memberUids: List<String>,
+        peerName: String = "",
+        peerPublicKey: String = "",
+        lastPreviewCipher: String = "",
+        lastPreviewIv: String = ""
     ): Result<String> = runCatching {
-        val chatId = UUID.randomUUID().toString()
         val now = Timestamp.now()
         val normalizedMembers = (listOf(accountUid) + memberUids).distinct().take(10)
         val newChat = EncryptedChat(
@@ -135,8 +154,41 @@ class PersistentLocalRepository(
         docPayloadIv: String,
         previewCipher: String,
         previewIv: String
+    ): Result<String> = sendMessageWithId(
+        msgId = UUID.randomUUID().toString(),
+        chatId = chatId,
+        senderName = senderName,
+        memberUids = memberUids,
+        ciphertext = ciphertext,
+        iv = iv,
+        messageType = messageType,
+        docName = docName,
+        docMime = docMime,
+        docSizeBytes = docSizeBytes,
+        docChecksum = docChecksum,
+        docPayloadCipher = docPayloadCipher,
+        docPayloadIv = docPayloadIv,
+        previewCipher = previewCipher,
+        previewIv = previewIv
+    )
+
+    suspend fun sendMessageWithId(
+        msgId: String,
+        chatId: String,
+        senderName: String,
+        memberUids: List<String>,
+        ciphertext: String,
+        iv: String,
+        messageType: String = "text",
+        docName: String = "",
+        docMime: String = "",
+        docSizeBytes: Long = 0L,
+        docChecksum: String = "",
+        docPayloadCipher: String = "",
+        docPayloadIv: String = "",
+        previewCipher: String = ciphertext.take(400),
+        previewIv: String = iv
     ): Result<String> = runCatching {
-        val msgId = UUID.randomUUID().toString()
         val now = Timestamp.now()
         val message = EncryptedMessage(
             id = msgId,
@@ -263,8 +315,23 @@ class PersistentLocalRepository(
         chatId: String,
         memberUids: List<String>,
         callType: String
+    ): Result<String> = startCallWithId(
+        callId = UUID.randomUUID().toString(),
+        callerName = callerName,
+        calleeName = calleeName,
+        chatId = chatId,
+        memberUids = memberUids,
+        callType = callType
+    )
+
+    suspend fun startCallWithId(
+        callId: String,
+        callerName: String,
+        calleeName: String,
+        chatId: String,
+        memberUids: List<String>,
+        callType: String = "video"
     ): Result<String> = runCatching {
-        val callId = UUID.randomUUID().toString()
         val now = Timestamp.now()
         val call = VideoCallSession(
             id = callId,
@@ -347,8 +414,31 @@ class PersistentLocalRepository(
         aiModelUsed: String,
         aiPrompt: String,
         aiAutoSpawned: Boolean
+    ): Result<String> = publishShortReelWithId(
+        reelId = UUID.randomUUID().toString(),
+        authorName = authorName,
+        title = title,
+        caption = caption,
+        sourceType = sourceType,
+        mediaUri = mediaUri,
+        previewImageBase64 = previewImageBase64,
+        aiModelUsed = aiModelUsed,
+        aiPrompt = aiPrompt,
+        aiAutoSpawned = aiAutoSpawned
+    )
+
+    suspend fun publishShortReelWithId(
+        reelId: String,
+        authorName: String,
+        title: String,
+        caption: String,
+        sourceType: String,
+        mediaUri: String = "",
+        previewImageBase64: String = "",
+        aiModelUsed: String = "",
+        aiPrompt: String = "",
+        aiAutoSpawned: Boolean = false
     ): Result<String> = runCatching {
-        val reelId = UUID.randomUUID().toString()
         val safeSource = if (sourceType == "ai_generated") "ai_generated" else "user_video"
         val reel = ShortReel(
             id = reelId,
@@ -402,10 +492,31 @@ class PersistentLocalRepository(
         tier: AdDurationTier,
         mediaUri: String,
         previewImageBase64: String
+    ): Result<String> = createSponsoredAdWithId(
+        adId = UUID.randomUUID().toString(),
+        advertiserName = advertiserName,
+        headline = headline,
+        bodyText = bodyText,
+        ctaLabel = ctaLabel,
+        targetUrl = targetUrl,
+        tier = tier,
+        mediaUri = mediaUri,
+        previewImageBase64 = previewImageBase64
+    )
+
+    suspend fun createSponsoredAdWithId(
+        adId: String,
+        advertiserName: String,
+        headline: String,
+        bodyText: String,
+        ctaLabel: String,
+        targetUrl: String,
+        tier: AdDurationTier,
+        mediaUri: String = "",
+        previewImageBase64: String = ""
     ): Result<String> = runCatching {
         val safeMediaUri = mediaUri.trim()
         require(safeMediaUri.isNotBlank()) { "El anuncio debe incluir un video obligatorio." }
-        val adId = UUID.randomUUID().toString()
         val isFree24h = tier == AdDurationTier.HOURS_24
         val ad = SponsoredAd(
             id = adId,

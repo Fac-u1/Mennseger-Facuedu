@@ -73,25 +73,41 @@ class ReelsViewModel(
     private val _likedReelIds = MutableStateFlow<Set<String>>(emptySet())
     val likedReelIds: StateFlow<Set<String>> = _likedReelIds.asStateFlow()
 
-    private val _disabledBundledAdIds = MutableStateFlow<Set<String>>(emptySet())
+    private val isGuestAccount = currentUserId.startsWith("guest_")
+    private val prefs by lazy {
+        appContext.getSharedPreferences("facuedu_reels_prefs_$currentUserId", Context.MODE_PRIVATE)
+    }
+
+    private val _disabledBundledAdIds = MutableStateFlow<Set<String>>(
+        if (isGuestAccount) emptySet()
+        else prefs.getStringSet("disabled_bundled_ads", emptySet())?.toSet().orEmpty()
+    )
     val disabledBundledAdIds: StateFlow<Set<String>> = _disabledBundledAdIds.asStateFlow()
 
-    private val _bundledAdImpressions = MutableStateFlow<Map<String, Long>>(emptyMap())
+    private val _bundledAdImpressions = MutableStateFlow<Map<String, Long>>(
+        if (isGuestAccount) emptyMap() else loadBundledImpressions()
+    )
     val bundledAdImpressions: StateFlow<Map<String, Long>> = _bundledAdImpressions.asStateFlow()
 
     private val recordedImpressions = mutableSetOf<String>()
     private var lastAutoSpawnMillis = 0L
 
+    private fun loadBundledImpressions(): Map<String, Long> =
+        BundledPromoAds.officialVideoAds.associate { ad ->
+            ad.id to prefs.getLong("imp_${ad.id}", 0L)
+        }.filterValues { it > 0L }
+
     private val reelsFlow: StateFlow<UiState<List<ShortReel>>> = repository.observeShortReels()
         .map<List<ShortReel>, UiState<List<ShortReel>>> { UiState.Success(it) }
         .catch { e ->
             if (e is CancellationException) throw e
+            Log.e(REELS_TAG, "Error loading Reels", e)
             emit(UiState.Error(e.localizedMessage ?: "No se pudieron cargar los Reels."))
         }
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 
-    private val activeAdsFlow: StateFlow<List<SponsoredAd>> = repository.observeActiveFeedAds()
-        .map { ads ->
+    private val activeAdsFlow: StateFlow<List<SponsoredAd>?> = repository.observeActiveFeedAds()
+        .map<List<SponsoredAd>, List<SponsoredAd>?> { ads ->
             val now = System.currentTimeMillis()
             ads.filter { it.isCampaignLive(now) }
         }
@@ -100,7 +116,7 @@ class ReelsViewModel(
             Log.e(REELS_TAG, "Error loading active feed ads", e)
             emit(emptyList())
         }
-        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), null)
 
     val myAdsState: StateFlow<UiState<List<SponsoredAd>>> = repository.observeMyAds(currentUserId)
         .map<List<SponsoredAd>, UiState<List<SponsoredAd>>> { UiState.Success(it) }
@@ -115,17 +131,15 @@ class ReelsViewModel(
         activeAdsFlow,
         _disabledBundledAdIds
     ) { reelsUi, userAds, disabledBundled ->
-        when (reelsUi) {
-            is UiState.Loading -> UiState.Loading
-            is UiState.Error -> UiState.Error(reelsUi.message)
-            is UiState.Success -> {
-                val activeBundledAds = BundledPromoAds.officialVideoAds.filterNot {
-                    disabledBundled.contains(it.id)
-                }
-                val merged = mergeReelsAndAds(reelsUi.data, userAds + activeBundledAds)
-                UiState.Success(merged)
-            }
+        if (reelsUi is UiState.Loading || userAds == null) {
+            return@combine UiState.Loading
         }
+        val reelsList = (reelsUi as? UiState.Success)?.data.orEmpty()
+        val activeBundledAds = BundledPromoAds.officialVideoAds.filterNot {
+            disabledBundled.contains(it.id)
+        }
+        val merged = mergeReelsAndAds(reelsList, userAds + activeBundledAds)
+        UiState.Success(merged)
     }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), UiState.Loading)
 
     fun setAutoGenerateEnabled(enabled: Boolean) {
@@ -248,19 +262,25 @@ class ReelsViewModel(
     }
 
     fun toggleBundledAdEnabled(adId: String) {
-        _disabledBundledAdIds.value = if (_disabledBundledAdIds.value.contains(adId)) {
+        val next = if (_disabledBundledAdIds.value.contains(adId)) {
             _disabledBundledAdIds.value - adId
         } else {
             _disabledBundledAdIds.value + adId
+        }
+        _disabledBundledAdIds.value = next
+        if (!isGuestAccount) {
+            prefs.edit().putStringSet("disabled_bundled_ads", next).apply()
         }
     }
 
     fun onAdViewed(ad: SponsoredAd) {
         if (ad.id.isBlank() || !recordedImpressions.add(ad.id)) return
         if (ad.localVideoResName.isNotBlank() || ad.id.startsWith("bundled_")) {
-            _bundledAdImpressions.value = _bundledAdImpressions.value + (
-                ad.id to ((_bundledAdImpressions.value[ad.id] ?: 0L) + 1L)
-            )
+            val nextCount = (_bundledAdImpressions.value[ad.id] ?: 0L) + 1L
+            _bundledAdImpressions.value = _bundledAdImpressions.value + (ad.id to nextCount)
+            if (!isGuestAccount) {
+                prefs.edit().putLong("imp_${ad.id}", nextCount).apply()
+            }
             return
         }
         viewModelScope.launch {
@@ -396,7 +416,8 @@ class ReelsViewModel(
 }
 
 private fun copyVideoAndExtractFrame(context: Context, uri: Uri): Pair<String, String> {
-    val outFile = File(context.cacheDir, "user_reel_${UUID.randomUUID()}.mp4")
+    val mediaDir = File(context.filesDir, "reels_media").apply { mkdirs() }
+    val outFile = File(mediaDir, "user_reel_${UUID.randomUUID()}.mp4")
     context.contentResolver.openInputStream(uri)?.use { input ->
         outFile.outputStream().use { output ->
             input.copyTo(output)

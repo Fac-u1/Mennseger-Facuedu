@@ -820,12 +820,27 @@ private fun SponsoredAdFullPage(
 
     val triggerAdCta: () -> Unit = {
         val internalRoute = ad.internalTargetRoute.trim()
-        val url = ad.targetUrl.trim()
+        val rawUrl = ad.targetUrl.trim()
         when {
             internalRoute.isNotBlank() -> onNavigateInternalRoute(internalRoute)
-            url.startsWith("https://") || url.startsWith("http://") -> {
-                runCatching {
-                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            rawUrl.isNotBlank() -> {
+                val normalizedUrl = if (
+                    rawUrl.startsWith("https://", ignoreCase = true) ||
+                    rawUrl.startsWith("http://", ignoreCase = true)
+                ) {
+                    rawUrl
+                } else {
+                    "https://$rawUrl"
+                }
+                val opened = runCatching {
+                    val intent = Intent(Intent.ACTION_VIEW, Uri.parse(normalizedUrl)).apply {
+                        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    }
+                    context.startActivity(intent)
+                    true
+                }.getOrDefault(false)
+                if (!opened) {
+                    Toast.makeText(context, "No se pudo abrir $normalizedUrl", Toast.LENGTH_SHORT).show()
                 }
             }
             else -> Toast.makeText(context, "Anuncio de ${ad.advertiserName}", Toast.LENGTH_SHORT).show()
@@ -1000,7 +1015,7 @@ private fun SponsoredAdFullPage(
                             .testTag("reel_ad_cta_${ad.id}")
                     ) {
                         Text(ad.ctaLabel.ifBlank { "Ver más" }, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                        if (ad.targetUrl.startsWith("http") && ad.internalTargetRoute.isBlank()) {
+                        if (ad.targetUrl.isNotBlank() && ad.internalTargetRoute.isBlank()) {
                             Spacer(modifier = Modifier.width(6.dp))
                             Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                         }
@@ -1128,7 +1143,7 @@ private fun SponsoredAdFullPage(
                         .testTag("reel_ad_cta_${ad.id}")
                 ) {
                     Text(ad.ctaLabel.ifBlank { "Ver más" })
-                    if (ad.targetUrl.startsWith("http") && ad.internalTargetRoute.isBlank()) {
+                    if (ad.targetUrl.isNotBlank() && ad.internalTargetRoute.isBlank()) {
                         Spacer(modifier = Modifier.width(6.dp))
                         Icon(Icons.AutoMirrored.Filled.OpenInNew, contentDescription = null, modifier = Modifier.size(16.dp))
                     }
@@ -1147,11 +1162,14 @@ private fun SponsoredAdFullPage(
 
 private fun hasPlayableVideoUri(rawUri: String): Boolean {
     if (rawUri.isBlank()) return false
-    return if (rawUri.startsWith("file://")) {
-        val path = Uri.parse(rawUri).path ?: return false
-        File(path).let { it.exists() && it.length() > 0L }
-    } else {
-        rawUri.startsWith("content://")
+    return when {
+        rawUri.startsWith("file://") -> {
+            val path = Uri.parse(rawUri).path ?: return false
+            File(path).let { it.exists() && it.length() > 0L }
+        }
+        rawUri.startsWith("content://") -> true
+        rawUri.startsWith("https://", ignoreCase = true) || rawUri.startsWith("http://", ignoreCase = true) -> true
+        else -> false
     }
 }
 

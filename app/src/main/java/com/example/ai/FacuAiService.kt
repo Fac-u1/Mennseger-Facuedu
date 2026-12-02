@@ -289,7 +289,8 @@ class FacuAiService(private val context: Context) {
             val textNotes = parts.filterIsInstance<TextPart>().joinToString("\n") { it.text }.trim()
 
             if (videoPart != null) {
-                val outFile = File(context.cacheDir, "facuia_video_${UUID.randomUUID()}.mp4")
+                val mediaDir = File(context.filesDir, "reels_media").apply { mkdirs() }
+                val outFile = File(mediaDir, "facuia_video_${UUID.randomUUID()}.mp4")
                 outFile.writeBytes(videoPart.inlineData)
                 GeneratedVideoResult(
                     file = outFile,
